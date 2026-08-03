@@ -7,52 +7,58 @@ let buffer = "";
 let lastKeyTime = Date.now();
 
 document.addEventListener('keydown', (e) => {
-    if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
-    const currentTime = Date.now();
-    if (currentTime - lastKeyTime > 100) { buffer = ""; }
-    lastKeyTime = currentTime;
-    if (e.key === "Enter") {
-        if (buffer.length >= 3) {
-            processBarcode(buffer);
-            buffer = "";
-            e.preventDefault();
-            const logBox = document.getElementById('live-scan-log');
-            if(logBox) logBox.innerHTML = `<p class="text-indigo-600 font-bold border-b border-indigo-100 py-1">⚠️ تنبيه: تم التقاط باركود عبر جهاز خارجي دون الضغط داخل المربع.</p>` + logBox.innerHTML;
+    try {
+        if (!document.activeElement || ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+        const currentTime = Date.now();
+        if (currentTime - lastKeyTime > 100) { buffer = ""; }
+        lastKeyTime = currentTime;
+        if (e.key === "Enter") {
+            if (buffer.length >= 3) {
+                processBarcode(buffer);
+                buffer = "";
+                e.preventDefault();
+                const logBox = document.getElementById('live-scan-log');
+                if(logBox) logBox.innerHTML = `<p class="text-indigo-600 font-bold border-b border-indigo-100 py-1">⚠️ تنبيه: تم التقاط باركود عبر جهاز خارجي دون الضغط داخل المربع.</p>` + logBox.innerHTML;
+            }
+        } else if (e.key && e.key.length === 1 && !e.ctrlKey && !e.altKey) {
+            buffer += e.key;
         }
-    } else if (e.key.length === 1 && !e.ctrlKey && !e.altKey) {
-        buffer += e.key;
-    }
+    } catch (err) { console.error("Keydown scanner buffer error:", err); }
 });
 
 function initCamera() {
-    Html5Qrcode.getCameras().then(devices => {
-        if (devices && devices.length) {
-            cameras = devices;
-            const select = document.getElementById('camera-select');
-            if (select) {
-                select.innerHTML = '<option value="">-- كاميرا الافتراضية (الخلفية) --</option>';
-                devices.forEach(d => {
-                    const opt = document.createElement('option');
-                    opt.value = d.id;
-                    opt.text = d.label || `Camera ${d.id}`;
-                    select.appendChild(opt);
-                });
+    try {
+        Html5Qrcode.getCameras().then(devices => {
+            if (devices && devices.length) {
+                cameras = devices;
+                const select = document.getElementById('camera-select');
+                if (select) {
+                    select.innerHTML = '<option value="">-- كاميرا الافتراضية (الخلفية) --</option>';
+                    devices.forEach(d => {
+                        const opt = document.createElement('option');
+                        opt.value = d.id;
+                        opt.text = d.label || `Camera ${d.id}`;
+                        select.appendChild(opt);
+                    });
+                }
             }
-        }
-    }).catch(err => console.log("خطأ في جلب الكاميرات: ", err));
+        }).catch(err => console.log("خطأ في جلب الكاميرات: ", err));
+    } catch (e) {}
 }
 
 function restartScannerWithSelectedCamera() {
-    const select = document.getElementById('camera-select');
-    if (!select) return;
-    selectedCameraId = select.value;
-    stopScanning().then(() => startScanning());
+    try {
+        const select = document.getElementById('camera-select');
+        if (!select) return;
+        selectedCameraId = select.value;
+        stopScanning().then(() => startScanning());
+    } catch (e) {}
 }
 
 async function startScanning() {
-    if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
-    const config = { fps: 15, qrbox: { width: 280, height: 180 }, aspectRatio: 1.333333 };
     try {
+        if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
+        const config = { fps: 15, qrbox: { width: 280, height: 180 }, aspectRatio: 1.333333 };
         if (selectedCameraId) {
             await html5QrCode.start(selectedCameraId, config, onScanSuccess, () => {});
         } else {
@@ -103,30 +109,37 @@ function onScanSuccess(decodedText) {
 }
 
 function triggerOverlay(id, isError = false) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.classList.add('overlay-active');
-    if (!isError) {
-        setTimeout(() => el.classList.remove('overlay-active'), 1500);
-    }
+    try {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.add('overlay-active');
+        if (!isError) {
+            setTimeout(() => { if(el) el.classList.remove('overlay-active'); }, 1500);
+        }
+    } catch (e) {}
 }
 
 function resumeScanningAfterError() {
-    document.getElementById('overlay-error').classList.remove('overlay-active');
-    errorPaused = false;
+    try {
+        const errOl = document.getElementById('overlay-error');
+        if (errOl) errOl.classList.remove('overlay-active');
+        errorPaused = false;
+    } catch (e) {}
 }
 
 function initAudio() {
-    if (!audioCtx && typeof (window.AudioContext || window.webkitAudioContext) !== 'undefined') {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        audioCtx = new AudioContext();
-    }
+    try {
+        if (!audioCtx && typeof (window.AudioContext || window.webkitAudioContext) !== 'undefined') {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContext();
+        }
+    } catch (e) {}
 }
 
 function playTone(freq = 800, type = 'sine', duration = 150) {
-    initAudio();
-    if (!audioCtx) return;
     try {
+        initAudio();
+        if (!audioCtx) return;
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = type;
@@ -141,9 +154,9 @@ function playTone(freq = 800, type = 'sine', duration = 150) {
 }
 
 function playSirenAlarm(durationSec = 2) {
-    initAudio();
-    if (!audioCtx) return;
     try {
+        initAudio();
+        if (!audioCtx) return;
         const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
@@ -163,9 +176,9 @@ function playSirenAlarm(durationSec = 2) {
 }
 
 function playBuzzSound() {
-    initAudio();
-    if (!audioCtx) return;
     try {
+        initAudio();
+        if (!audioCtx) return;
         const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
@@ -188,66 +201,83 @@ function vibrateDevice(pattern) {
 }
 
 async function processBarcode(barcode) {
-    barcode = barcode.trim(); if (!barcode) return;
-    
-    const orderIdx = orders.findIndex(o => o.trackingNumber.toLowerCase() === barcode.toLowerCase() || o.orderId.toLowerCase() === barcode.toLowerCase());
-    if (orderIdx !== -1) {
-        const target = orders[orderIdx];
-        if (target.isLeo) {
-            playSirenAlarm(1.0);
-            vibrateDevice([300, 100, 300, 100, 300]);
-            triggerOverlay('overlay-leo', true);
-            const logBox = document.getElementById('live-scan-log');
-            if (logBox) logBox.innerHTML = `<p class="text-amber-700 font-extrabold border-b border-slate-100 py-1">⚠️ تم حظر إسكان الأوردر (${target.orderId}) - عليه علامة LEO!</p>` + logBox.innerHTML;
+    try {
+        if (!barcode) return;
+        const safeBarcode = String(barcode).trim().toLowerCase();
+        if (!safeBarcode) return;
+        
+        const validOrders = Array.isArray(orders) ? orders : [];
+        const orderIdx = validOrders.findIndex(o => o && ((o.trackingNumber && String(o.trackingNumber).toLowerCase() === safeBarcode) || (o.orderId && String(o.orderId).toLowerCase() === safeBarcode)));
+        if (orderIdx !== -1) {
+            const target = validOrders[orderIdx];
+            const isLeoActive = Boolean(target && (target.isLeo === true || target.isLeo === 'true'));
+            if (isLeoActive) {
+                playSirenAlarm(1.0);
+                vibrateDevice([300, 100, 300, 100, 300]);
+                triggerOverlay('overlay-leo', true);
+                const logBox = document.getElementById('live-scan-log');
+                if (logBox) logBox.innerHTML = `<p class="text-amber-700 font-extrabold border-b border-slate-100 py-1">⚠️ تم حظر إسكان الأوردر (${target.orderId || '—'}) - عليه علامة LEO!</p>` + logBox.innerHTML;
+                return;
+            }
+            if (target.status === 'Shipped') { 
+                playSirenAlarm(0.5); 
+                vibrateDevice([200, 100, 200]); 
+                const dupId = document.getElementById('overlay-duplicate-id');
+                if(dupId) dupId.textContent = `تم الشحن بواسطة (${target.scannedBy || 'الموظف'})`; 
+                triggerOverlay('overlay-duplicate'); 
+            } else {
+                if (database && target.trackingNumber) {
+                    await database.ref(`artifacts/${appId}/orders/${target.trackingNumber}`).update({ status: 'Shipped', scanTime: getFormattedTimestamp(), scannedBy: workerName });
+                }
+                const succTitle = document.getElementById('success-title-text'); if (succTitle) succTitle.textContent = "أوردر صحيح!"; 
+                const succId = document.getElementById('overlay-success-id'); if (succId) succId.textContent = `رقم الأوردر: ${target.orderId}`;
+                triggerOverlay('overlay-success'); 
+                playTone(800, 'sine', 150); 
+                vibrateDevice([100]);
+            } 
             return;
         }
-        if (target.status === 'Shipped') { 
-            playSirenAlarm(0.5); 
-            vibrateDevice([200, 100, 200]); 
-            document.getElementById('overlay-duplicate-id').textContent = `تم الشحن بواسطة (${target.scannedBy || 'الموظف'})`; 
-            triggerOverlay('overlay-duplicate'); 
-        } else {
-            await database.ref(`artifacts/${appId}/orders/${target.trackingNumber}`).update({ status: 'Shipped', scanTime: getFormattedTimestamp(), scannedBy: workerName });
-            document.getElementById('success-title-text').textContent = "أوردر صحيح!"; 
-            document.getElementById('overlay-success-id').textContent = `رقم الأوردر: ${target.orderId}`;
-            triggerOverlay('overlay-success'); 
-            playTone(800, 'sine', 150); 
-            vibrateDevice([100]);
-        } 
-        return;
-    }
 
-    const retIdx = returnsList.findIndex(r => r.trackingNumber.toLowerCase() === barcode.toLowerCase() || r.orderId.toLowerCase() === barcode.toLowerCase());
-    if (retIdx !== -1) {
-        const targetRet = returnsList[retIdx];
-        if (targetRet.status === 'Shipped') { 
-            playSirenAlarm(0.5); 
-            vibrateDevice([200, 100, 200]); 
-            document.getElementById('overlay-duplicate-id').textContent = `مرتجعات: مستلم من (${targetRet.scannedBy || 'الموظف'})`; 
-            triggerOverlay('overlay-duplicate'); 
-        } else {
-            await database.ref(`artifacts/${appId}/returns/${targetRet.trackingNumber}`).update({ status: 'Shipped', scanTime: getFormattedTimestamp(), scannedBy: workerName });
-            document.getElementById('success-title-text').textContent = "مرتجع مؤهل!"; 
-            document.getElementById('overlay-success-id').textContent = `تم استلام مرتجع: ${targetRet.orderId}`;
-            triggerOverlay('overlay-success'); 
-            playTone(900, 'triangle', 200); 
-            vibrateDevice([100, 50, 100]);
-        } 
-        return;
-    }
+        const validReturns = Array.isArray(returnsList) ? returnsList : [];
+        const retIdx = validReturns.findIndex(r => r && ((r.trackingNumber && String(r.trackingNumber).toLowerCase() === safeBarcode) || (r.orderId && String(r.orderId).toLowerCase() === safeBarcode)));
+        if (retIdx !== -1) {
+            const targetRet = validReturns[retIdx];
+            if (targetRet.status === 'Shipped') { 
+                playSirenAlarm(0.5); 
+                vibrateDevice([200, 100, 200]); 
+                const dupId = document.getElementById('overlay-duplicate-id');
+                if (dupId) dupId.textContent = `مرتجعات: مستلم من (${targetRet.scannedBy || 'الموظف'})`; 
+                triggerOverlay('overlay-duplicate'); 
+            } else {
+                if (database && targetRet.trackingNumber) {
+                    await database.ref(`artifacts/${appId}/returns/${targetRet.trackingNumber}`).update({ status: 'Shipped', scanTime: getFormattedTimestamp(), scannedBy: workerName });
+                }
+                const succTitle = document.getElementById('success-title-text'); if(succTitle) succTitle.textContent = "مرتجع مؤهل!"; 
+                const succId = document.getElementById('overlay-success-id'); if(succId) succId.textContent = `تم استلام مرتجع: ${targetRet.orderId}`;
+                triggerOverlay('overlay-success'); 
+                playTone(900, 'triangle', 200); 
+                vibrateDevice([100, 50, 100]);
+            } 
+            return;
+        }
 
-    errorPaused = true;
-    playBuzzSound();
-    vibrateDevice([400, 100, 400]);
-    triggerOverlay('overlay-error', true);
-    const logBox = document.getElementById('live-scan-log');
-    if (logBox) logBox.innerHTML = `<p class="text-rose-600 font-bold border-b border-slate-100 py-1 text-[11px]">❌ خطأ: (${barcode}) غير مسجل بقاعدة البيانات.</p>` + logBox.innerHTML;
+        errorPaused = true;
+        playBuzzSound();
+        vibrateDevice([400, 100, 400]);
+        triggerOverlay('overlay-error', true);
+        const logBox = document.getElementById('live-scan-log');
+        if (logBox) logBox.innerHTML = `<p class="text-rose-600 font-bold border-b border-slate-100 py-1 text-[11px]">❌ خطأ: (${barcode}) غير مسجل بقاعدة البيانات.</p>` + logBox.innerHTML;
+    } catch (err) {
+        console.error("Error processing barcode:", err);
+    }
 }
 
 function simulateScanAction() {
-    const inp = document.getElementById('sim-input');
-    const val = inp ? inp.value.trim() : "";
-    if (!val) return;
-    processBarcode(val);
-    inp.value = "";
+    try {
+        const inp = document.getElementById('sim-input');
+        const val = inp ? inp.value.trim() : "";
+        if (!val) return;
+        processBarcode(val);
+        inp.value = "";
+    } catch(e) {}
 }
