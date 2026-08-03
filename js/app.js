@@ -120,6 +120,37 @@ function renderOrdersTable() {
     } catch (e) { console.error("Error rendering orders table:", e); }
 }
 
+function toggleOrderProducts(btn, extraCount, forceState = null) {
+    try {
+        const container = btn.closest('.prod-list-container');
+        if (!container) return;
+        const currentExpanded = btn.getAttribute('data-expanded') === 'true';
+        const newExpanded = forceState !== null ? forceState : !currentExpanded;
+        
+        container.querySelectorAll('.prod-extra-card').forEach(card => {
+            if (newExpanded) {
+                card.classList.remove('hidden');
+            } else {
+                card.classList.add('hidden');
+            }
+        });
+
+        btn.setAttribute('data-expanded', newExpanded ? 'true' : 'false');
+        if (newExpanded) {
+            btn.innerHTML = `▲ إخفاء (${extraCount}) منتجات`;
+            btn.classList.add('bg-rose-50', 'text-rose-700', 'border-rose-200');
+            btn.classList.remove('bg-slate-100', 'text-slate-700', 'border-slate-200');
+        } else {
+            btn.innerHTML = `+ إظهار (${extraCount}) منتجات إضافية`;
+            btn.classList.remove('bg-rose-50', 'text-rose-700', 'border-rose-200');
+            btn.classList.add('bg-slate-100', 'text-slate-700', 'border-slate-200');
+        }
+    } catch (e) {
+        console.error("Error toggling order products:", e);
+    }
+}
+window.toggleOrderProducts = toggleOrderProducts;
+
 function renderOrdersManagementTable() {
     try {
         const tbody = document.getElementById('orders-mgmt-table-body');
@@ -157,7 +188,7 @@ function renderOrdersManagementTable() {
                 codDisplay = `<span class="text-rose-600 font-bold">${order.cod} ج</span>`;
             }
 
-            // ================= تصميم بطاقات المنتجات المفلترة (Structured Product Badges) =================
+            // ================= تصميم بطاقات المنتجات القابلة للطي (Collapsible Product Cards UI) =================
             let productsUI = '<span class="text-slate-400 font-mono text-[11px]">N/A</span>';
             const prodList = (order.parsedProducts && Array.isArray(order.parsedProducts) && order.parsedProducts.length > 0)
                 ? order.parsedProducts
@@ -166,8 +197,11 @@ function renderOrdersManagementTable() {
                     : [];
 
             if (prodList && prodList.length > 0) {
-                productsUI = '<div class="space-y-1.5 min-w-[240px] max-w-[360px] my-1">';
-                prodList.forEach(p => {
+                const hasExtra = prodList.length > 2;
+                const extraCount = prodList.length - 2;
+                productsUI = `<div class="space-y-1.5 min-w-[240px] max-w-[360px] my-1 prod-list-container" data-extra-count="${extraCount}">`;
+                
+                prodList.forEach((p, pIdx) => {
                     const nameSafe = p.name ? String(p.name).replace(/"/g, '&quot;') : '—';
                     const condSafe = p.condition ? String(p.condition).replace(/"/g, '&quot;') : '';
                     const qtySafe = p.quantity ? String(p.quantity) : '1';
@@ -179,16 +213,28 @@ function renderOrdersManagementTable() {
                         condBadge = `<span class="inline-block border text-[10px] px-2 py-0.5 rounded-md font-bold mt-1 shadow-2xs ${badgeStyle}">${condSafe}</span>`;
                     }
 
+                    const isExtra = pIdx >= 2;
+                    const extraClass = isExtra ? 'hidden prod-extra-card' : '';
+
                     productsUI += `
-                        <div class="p-2 bg-slate-50 border border-slate-200 rounded-xl flex items-start justify-between gap-2.5 shadow-2xs hover:bg-white hover:border-rose-300 transition-all text-right">
+                        <div class="prod-card ${extraClass} p-2 bg-slate-50 border border-slate-200 rounded-xl flex items-start justify-between gap-2.5 shadow-2xs hover:bg-white hover:border-rose-300 transition-all text-right">
                             <div class="flex-1 min-w-0">
-                                <div class="font-bold text-slate-800 text-xs leading-tight font-sans break-words">${nameSafe}</div>
+                                <div class="font-bold text-slate-800 text-xs leading-tight font-sans break-words prod-name-text">${nameSafe}</div>
                                 ${condBadge}
                             </div>
                             <span class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1 rounded-lg text-[11px] font-extrabold shrink-0 self-start shadow-2xs">العدد: ${qtySafe}</span>
                         </div>
                     `;
                 });
+
+                if (hasExtra) {
+                    productsUI += `
+                        <button type="button" onclick="toggleOrderProducts(this, ${extraCount})" data-expanded="false" class="prod-toggle-btn w-full py-1.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold rounded-lg text-[11px] transition-all flex items-center justify-center gap-1 mt-1 shadow-2xs border border-slate-200">
+                            + إظهار (${extraCount}) منتجات إضافية
+                        </button>
+                    `;
+                }
+
                 productsUI += '</div>';
             } else if (order.products && String(order.products).trim() !== 'N/A' && String(order.products).trim() !== 'undefined') {
                 productsUI = `<span class="font-medium text-slate-700 break-words">${String(order.products)}</span>`;
@@ -284,16 +330,79 @@ function filterTable(tableBodyId, val) {
 
 function filterOrdersMgmtTable(val) {
     try {
-        const clean = val.toLowerCase().trim();
+        const clean = val ? val.toLowerCase().trim() : "";
+        const isSearching = clean.length > 0;
+
         document.querySelectorAll('#orders-mgmt-table-body tr').forEach(r => {
             let content = r.textContent.toLowerCase();
             r.querySelectorAll('input[type="text"]').forEach(inp => {
                 if (inp && inp.value) content += " " + inp.value.toLowerCase();
             });
-            r.style.display = content.includes(clean) ? '' : 'none';
+            
+            const rowMatches = isSearching ? content.includes(clean) : true;
+            r.style.display = rowMatches ? '' : 'none';
+
+            // ================= Search Highlighting & Auto-Expand Logic =================
+            const container = r.querySelector('.prod-list-container');
+            if (!container) return;
+            const toggleBtn = container.querySelector('.prod-toggle-btn');
+            const extraCount = parseInt(container.getAttribute('data-extra-count') || '0', 10);
+
+            if (!isSearching) {
+                container.querySelectorAll('.prod-card').forEach(card => {
+                    card.className = card.className.replace(/\bbg-amber-100\b|\bborder-amber-400\b|\btext-amber-950\b|\bring-2\b|\bring-amber-300\b|\bshadow-md\b|\bglowing-highlight\b/g, '').trim();
+                    if (!card.classList.contains('bg-slate-50')) card.classList.add('bg-slate-50');
+                    if (!card.classList.contains('border-slate-200')) card.classList.add('border-slate-200');
+                    if (!card.classList.contains('shadow-2xs')) card.classList.add('shadow-2xs');
+                    const nameEl = card.querySelector('.prod-name-text');
+                    if (nameEl) {
+                        nameEl.classList.remove('text-amber-950', 'font-extrabold');
+                        if (!nameEl.classList.contains('text-slate-800')) nameEl.classList.add('text-slate-800');
+                    }
+                });
+                if (toggleBtn) {
+                    toggleOrderProducts(toggleBtn, extraCount, false);
+                }
+            } else if (rowMatches) {
+                let matchedInExtra = false;
+                container.querySelectorAll('.prod-card').forEach(card => {
+                    const cardText = card.textContent.toLowerCase();
+                    const isCardMatch = cardText.includes(clean);
+                    const nameEl = card.querySelector('.prod-name-text');
+
+                    if (isCardMatch) {
+                        card.classList.remove('bg-slate-50', 'border-slate-200', 'shadow-2xs');
+                        card.classList.add('bg-amber-100', 'border-amber-400', 'text-amber-950', 'font-extrabold', 'ring-2', 'ring-amber-300', 'shadow-md', 'glowing-highlight');
+                        if (nameEl) {
+                            nameEl.classList.remove('text-slate-800');
+                            nameEl.classList.add('text-amber-950', 'font-extrabold');
+                        }
+                        if (card.classList.contains('prod-extra-card')) {
+                            matchedInExtra = true;
+                        }
+                    } else {
+                        card.className = card.className.replace(/\bbg-amber-100\b|\bborder-amber-400\b|\btext-amber-950\b|\bring-2\b|\bring-amber-300\b|\bshadow-md\b|\bglowing-highlight\b/g, '').trim();
+                        if (!card.classList.contains('bg-slate-50')) card.classList.add('bg-slate-50');
+                        if (!card.classList.contains('border-slate-200')) card.classList.add('border-slate-200');
+                        if (!card.classList.contains('shadow-2xs')) card.classList.add('shadow-2xs');
+                        if (nameEl) {
+                            nameEl.classList.remove('text-amber-950', 'font-extrabold');
+                            if (!nameEl.classList.contains('text-slate-800')) nameEl.classList.add('text-slate-800');
+                        }
+                    }
+                });
+
+                if (matchedInExtra && toggleBtn) {
+                    toggleOrderProducts(toggleBtn, extraCount, true);
+                }
+            }
         });
-    } catch (e) {}
+    } catch (e) {
+        console.error("Error in filterOrdersMgmtTable:", e);
+    }
 }
+window.filterOrdersMgmtTable = filterOrdersMgmtTable;
+window.filterOrdersManagementTable = filterOrdersMgmtTable;
 
 function updateMissingList() {
     try {
