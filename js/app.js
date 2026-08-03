@@ -147,7 +147,6 @@ function renderOrdersManagementTable() {
             const trackingSafe = order.trackingNumber ? String(order.trackingNumber).trim() : '';
             const statusSafe = order.status ? String(order.status) : 'Pending';
             const notesSafe = (order.notes !== undefined && order.notes !== null) ? String(order.notes) : '';
-            const productsSafe = (order.products !== undefined && order.products !== null) ? String(order.products).trim() : 'N/A';
             const scannedBySafe = order.scannedBy ? String(order.scannedBy) : '—';
             const scanTimeSafe = order.scanTime ? String(order.scanTime) : '';
 
@@ -156,6 +155,43 @@ function renderOrdersManagementTable() {
             let codDisplay = '<span class="text-slate-400">N/A</span>';
             if (order.cod !== undefined && order.cod !== null && order.cod !== 0 && order.cod !== '0' && String(order.cod).toLowerCase() !== 'n/a' && String(order.cod).toLowerCase() !== 'undefined') {
                 codDisplay = `<span class="text-rose-600 font-bold">${order.cod} ج</span>`;
+            }
+
+            // ================= تصميم بطاقات المنتجات المفلترة (Structured Product Badges) =================
+            let productsUI = '<span class="text-slate-400 font-mono text-[11px]">N/A</span>';
+            const prodList = (order.parsedProducts && Array.isArray(order.parsedProducts) && order.parsedProducts.length > 0)
+                ? order.parsedProducts
+                : (typeof window.parseDescriptionToProducts === 'function' && order.products)
+                    ? window.parseDescriptionToProducts(String(order.products))
+                    : [];
+
+            if (prodList && prodList.length > 0) {
+                productsUI = '<div class="space-y-1.5 min-w-[240px] max-w-[360px] my-1">';
+                prodList.forEach(p => {
+                    const nameSafe = p.name ? String(p.name).replace(/"/g, '&quot;') : '—';
+                    const condSafe = p.condition ? String(p.condition).replace(/"/g, '&quot;') : '';
+                    const qtySafe = p.quantity ? String(p.quantity) : '1';
+                    
+                    let condBadge = '';
+                    if (condSafe) {
+                        const isNoBox = condSafe.toLowerCase().includes('no box') || condSafe.includes('بدون') || condSafe.toLowerCase().includes('damage');
+                        const badgeStyle = isNoBox ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-800 border-amber-200';
+                        condBadge = `<span class="inline-block border text-[10px] px-2 py-0.5 rounded-md font-bold mt-1 shadow-2xs ${badgeStyle}">${condSafe}</span>`;
+                    }
+
+                    productsUI += `
+                        <div class="p-2 bg-slate-50 border border-slate-200 rounded-xl flex items-start justify-between gap-2.5 shadow-2xs hover:bg-white hover:border-rose-300 transition-all text-right">
+                            <div class="flex-1 min-w-0">
+                                <div class="font-bold text-slate-800 text-xs leading-tight font-sans break-words">${nameSafe}</div>
+                                ${condBadge}
+                            </div>
+                            <span class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1 rounded-lg text-[11px] font-extrabold shrink-0 self-start shadow-2xs">العدد: ${qtySafe}</span>
+                        </div>
+                    `;
+                });
+                productsUI += '</div>';
+            } else if (order.products && String(order.products).trim() !== 'N/A' && String(order.products).trim() !== 'undefined') {
+                productsUI = `<span class="font-medium text-slate-700 break-words">${String(order.products)}</span>`;
             }
 
             const inputId = `note-input-mgmt-${index}`;
@@ -177,14 +213,14 @@ function renderOrdersManagementTable() {
             `;
 
             tr.innerHTML = `
-                <td class="p-2.5 font-bold">${orderIdSafe}</td>
-                <td class="p-2.5 font-mono">${trackingSafe}</td>
-                <td class="p-2.5">${codDisplay}</td>
-                <td class="p-2.5 font-medium text-slate-700 max-w-[150px] truncate" title="${productsSafe.replace(/"/g, '&quot;')}">${productsSafe}</td>
-                <td class="p-2.5">${noteCell}</td>
-                <td class="p-2.5">${statusBadge}</td>
-                <td class="p-2.5">${leoCheckbox}</td>
-                <td class="p-2.5 text-center font-mono text-[10px] text-slate-400">${scannedBySafe} ${scanTimeSafe ? ('| ' + scanTimeSafe) : ''}</td>
+                <td class="p-2.5 font-bold align-top pt-3">${orderIdSafe}</td>
+                <td class="p-2.5 font-mono align-top pt-3">${trackingSafe}</td>
+                <td class="p-2.5 align-top pt-3">${codDisplay}</td>
+                <td class="p-2.5 align-top">${productsUI}</td>
+                <td class="p-2.5 align-top pt-3">${noteCell}</td>
+                <td class="p-2.5 align-top pt-3">${statusBadge}</td>
+                <td class="p-2.5 align-top pt-3">${leoCheckbox}</td>
+                <td class="p-2.5 text-center font-mono text-[10px] text-slate-400 align-top pt-3">${scannedBySafe} ${scanTimeSafe ? ('| ' + scanTimeSafe) : ''}</td>
             `;
             tbody.appendChild(tr);
         });
@@ -237,7 +273,10 @@ function filterTable(tableBodyId, val) {
     try {
         const clean = val.toLowerCase().trim();
         document.querySelectorAll(`#${tableBodyId} tr`).forEach(r => {
-            const text = r.textContent.toLowerCase();
+            let text = r.textContent.toLowerCase();
+            r.querySelectorAll('input[type="text"]').forEach(inp => {
+                if (inp && inp.value) text += " " + inp.value.toLowerCase();
+            });
             r.style.display = text.includes(clean) ? '' : 'none';
         });
     } catch (e) {}
@@ -247,8 +286,11 @@ function filterOrdersMgmtTable(val) {
     try {
         const clean = val.toLowerCase().trim();
         document.querySelectorAll('#orders-mgmt-table-body tr').forEach(r => {
-            const text = r.textContent.toLowerCase();
-            r.style.display = text.includes(clean) ? '' : 'none';
+            let content = r.textContent.toLowerCase();
+            r.querySelectorAll('input[type="text"]').forEach(inp => {
+                if (inp && inp.value) content += " " + inp.value.toLowerCase();
+            });
+            r.style.display = content.includes(clean) ? '' : 'none';
         });
     } catch (e) {}
 }
