@@ -105,7 +105,13 @@ function setupRealtimeSync() {
                 }
                 return o;
             });
-            updateStats(); renderOrdersTable(); renderOrdersManagementTable(); updateMissingList();
+            updateStats(); 
+            updateMissingList();
+            
+            if (!window.suppressTableRender) {
+                renderOrdersTable(); 
+                renderOrdersManagementTable(); 
+            }
         } catch (err) {
             console.error("Error during real-time orders sync:", err);
         }
@@ -326,20 +332,67 @@ async function closeDay() {
     } catch (e) { console.error("Error closing day:", e); }
 }
 
-function toggleLeoFlag(trackingNumber, currentStatus) {
+// ================= محرك تبديل علامة LEO حصراً بالتعديل اللحظي في الـ DOM (Atomic In-Place Toggle) =================
+function toggleLeoFlag(trackingNumber, currentStatus, element) {
     try {
-        if (!database || !trackingNumber) return;
+        if (!trackingNumber) return;
         const safeTracking = String(trackingNumber).trim();
         if (!safeTracking) return;
+
         const currentBool = Boolean(currentStatus === true || currentStatus === 'true');
         const newStatus = !currentBool;
-        database.ref(`artifacts/${appId}/orders/${safeTracking}`).update({ isLeo: newStatus }).then(() => {
-            showNotification(newStatus ? "⚠️ تم تفعيل علامة LEO للأوردر!" : "✅ تم إلغاء علامة LEO عن الأوردر.");
-        }).catch(err => {
-            console.error("Firebase update error:", err);
-            showNotification("❌ حدث خطأ أثناء الاتصال بالسحابة.");
-        });
+
+        // Step C (DO NOT RE-RENDER TABLE): Suppress automatic table re-render during Firebase sync
+        window.suppressTableRender = true;
+        if (window.leoSuppressTimer) clearTimeout(window.leoSuppressTimer);
+        window.leoSuppressTimer = setTimeout(() => { window.suppressTableRender = false; }, 2500);
+
+        // Step A: Send update strictly to Firebase
+        if (database) {
+            database.ref(`artifacts/${appId}/orders/${safeTracking}`).update({ isLeo: newStatus }).catch(err => {
+                console.error("Firebase update error:", err);
+                showNotification("❌ حدث خطأ أثناء الاتصال بالسحابة.");
+            });
+        }
+
+        // Step B: Update ONLY the local memory object
+        if (Array.isArray(orders)) {
+            const targetOrder = orders.find(o => o && String(o.trackingNumber).trim() === safeTracking);
+            if (targetOrder) targetOrder.isLeo = newStatus;
+        }
+
+        // Step D: Update ONLY the visually clicked toggle element in place directly on the target DOM row
+        if (element) {
+            element.checked = newStatus;
+            element.setAttribute('onchange', `toggleLeoFlag('${safeTracking.replace(/'/g, "\\'")}', ${newStatus}, this)`);
+            
+            const labelEl = element.closest('label');
+            const statusSpan = labelEl ? labelEl.querySelector('.leo-status-text') : null;
+            if (statusSpan) {
+                if (newStatus) {
+                    statusSpan.textContent = 'LEO نشط';
+                    statusSpan.className = 'ms-1.5 font-bold text-[11px] leo-status-text text-amber-700';
+                } else {
+                    statusSpan.textContent = 'عادي';
+                    statusSpan.className = 'ms-1.5 font-bold text-[11px] leo-status-text text-slate-400';
+                }
+            }
+
+            const row = element.closest('tr');
+            if (row) {
+                if (newStatus) {
+                    row.classList.add('bg-amber-50/60');
+                } else {
+                    row.classList.remove('bg-amber-50/60');
+                }
+            }
+        }
+
+        // Step E: Show brief notification toast
+        showNotification(!currentBool ? "تم تفعيل حظر LEO على الأوردر" : "تم إلغاء علامة LEO عن الأوردر");
+        
     } catch (error) {
         console.error("Runtime exception in toggleLeoFlag:", error);
     }
 }
+window.toggleLeoFlag = toggleLeoFlag;

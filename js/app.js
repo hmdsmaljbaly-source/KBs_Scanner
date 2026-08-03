@@ -252,9 +252,9 @@ function renderOrdersManagementTable() {
             const checkId = `leo-chk-${index}`;
             const leoCheckbox = `
                 <label class="inline-flex items-center cursor-pointer">
-                    <input type="checkbox" id="${checkId}" class="sr-only peer" ${isLeoActive ? 'checked' : ''} onchange="toggleLeoFlag('${trackingSafe.replace(/'/g, "\\'")}', ${isLeoActive})">
+                    <input type="checkbox" id="${checkId}" class="sr-only peer" ${isLeoActive ? 'checked' : ''} onchange="toggleLeoFlag('${trackingSafe.replace(/'/g, "\\'")}', ${isLeoActive}, this)">
                     <div class="relative w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
-                    <span class="ms-1.5 font-bold text-[11px] ${isLeoActive ? 'text-amber-700' : 'text-slate-400'}">${isLeoActive ? 'LEO نشط' : 'عادي'}</span>
+                    <span class="ms-1.5 font-bold text-[11px] leo-status-text ${isLeoActive ? 'text-amber-700' : 'text-slate-400'}">${isLeoActive ? 'LEO نشط' : 'عادي'}</span>
                 </label>
             `;
 
