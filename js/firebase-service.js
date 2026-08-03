@@ -9,7 +9,7 @@ function setupRealtimeSync() {
     
     database.ref(`artifacts/${appId}/orders`).on('value', (snapshot) => {
         const val = snapshot.val(); orders = val ? Object.values(val) : [];
-        updateStats(); renderOrdersTable(); updateMissingList();
+        updateStats(); renderOrdersTable(); renderOrdersManagementTable(); updateMissingList();
     });
 
     database.ref(`artifacts/${appId}/returns`).on('value', (snapshot) => {
@@ -18,9 +18,20 @@ function setupRealtimeSync() {
     });
 }
 
-function saveLiveNote(trackingNumber, noteValue, nodeType = 'orders') {
-    clearTimeout(typingTimer);
-    typingTimer = setTimeout(() => { if(database) { database.ref(`artifacts/${appId}/${nodeType}/${trackingNumber}`).update({ notes: noteValue }); } }, 600);
+function onNoteInputChange(btnId) {
+    const btn = document.getElementById(btnId);
+    if (btn) btn.classList.remove('hidden');
+}
+
+function saveLiveNoteManually(trackingNumber, inputId, btnId, nodeType = 'orders') {
+    const input = document.getElementById(inputId);
+    const btn = document.getElementById(btnId);
+    if (!input || !database) return;
+    const noteValue = input.value.trim();
+    database.ref(`artifacts/${appId}/${nodeType}/${trackingNumber}`).update({ notes: noteValue }).then(() => {
+        if (btn) btn.classList.add('hidden');
+        showNotification("تم حفظ الملاحظة بنجاح 💾");
+    });
 }
 
 async function handleFileSelect(event) {
@@ -39,7 +50,11 @@ async function handleFileSelect(event) {
                     let str = String(codRaw).toLowerCase().trim();
                     if(str !== 'n/a' && str !== 'na' && str !== 'مدفوع' && str !== '' && str !== 'undefined') { let parsedNum = parseFloat(str.replace(/[^0-9.]/g, '')); if(!isNaN(parsedNum)) codClean = parsedNum; }
                 }
-                parsed[trackingNumber] = { orderId, trackingNumber, cod: codClean, notes: "", status: 'Pending', scanTime: null, scannedBy: null };
+                let productsClean = 'N/A';
+                if (mapping.productsColIdx !== -1 && row[mapping.productsColIdx] !== undefined && row[mapping.productsColIdx] !== null) {
+                    productsClean = String(row[mapping.productsColIdx]).trim() || 'N/A';
+                }
+                parsed[trackingNumber] = { orderId, trackingNumber, cod: codClean, products: productsClean, notes: "", status: 'Pending', scanTime: null, scannedBy: null, isLeo: false };
             }
         }
         if (database) database.ref(`artifacts/${appId}/orders`).update(parsed);
@@ -74,15 +89,16 @@ function findColumns(headers) {
     let orderIdColIdx = headers.findIndex(h => ['order_id', 'order id', 'رقم الأوردر', 'رقم الاوردر', 'رقم الطلب', 'id'].includes(String(h).trim().toLowerCase()));
     let trackingColIdx = headers.findIndex(h => ['tracking_number', 'tracking number', 'waybill', 'بوليصة الشحن', 'رقم التتبع', 'تتبع'].includes(String(h).trim().toLowerCase()));
     let codColIdx = headers.findIndex(h => ['cod', 'cash', 'التحصيل', 'المبلغ', 'سعر', 'قيمة', 'amount'].includes(String(h).trim().toLowerCase()));
+    let productsColIdx = headers.findIndex(h => ['products', 'items', 'product', 'item', 'المنتجات', 'المنتج', 'الأصناف', 'الصنف', 'الوصف'].includes(String(h).trim().toLowerCase()));
     if (orderIdColIdx === -1) orderIdColIdx = 0; if (trackingColIdx === -1) trackingColIdx = 1; if (codColIdx === -1) codColIdx = 2;
-    return { orderIdColIdx, trackingColIdx, codColIdx };
+    return { orderIdColIdx, trackingColIdx, codColIdx, productsColIdx };
 }
 
 async function addSingleManualOrder() {
     const oId = document.getElementById('manual-order-id').value.trim(); const tNum = document.getElementById('manual-tracking-num').value.trim();
     let codVal = document.getElementById('manual-cod').value.trim(); const notes = document.getElementById('manual-notes').value.trim(); if (!oId || !tNum) return;
     let codClean = 'N/A'; if(codVal && codVal.toLowerCase() !== 'n/a' && codVal.toLowerCase() !== 'undefined') { let p = parseFloat(codVal); if(!isNaN(p)) codClean = p; }
-    const obj = {}; obj[tNum] = { orderId: oId, trackingNumber: tNum, cod: codClean, notes, status: 'Pending', scanTime: null, scannedBy: null };
+    const obj = {}; obj[tNum] = { orderId: oId, trackingNumber: tNum, cod: codClean, products: "N/A", notes, status: 'Pending', scanTime: null, scannedBy: null, isLeo: false };
     if(database) await database.ref(`artifacts/${appId}/orders`).update(obj);
     document.getElementById('manual-order-id').value = ''; document.getElementById('manual-tracking-num').value = ''; document.getElementById('manual-cod').value = ''; document.getElementById('manual-notes').value = '';
     showNotification("تم إضافة الأوردر يدوياً!");
@@ -97,7 +113,45 @@ async function addSingleManualReturn() {
     showNotification("تم إضافة المرتجع يدوياً!");
 }
 
-async function clearAllOrders(nodeType) {
-    if (!database || !confirm("هل أنت متأكد من المسح الكلي؟")) return;
-    await database.ref(`artifacts/${appId}/${nodeType}`).remove(); showNotification("تم التصفير سحابياً.");
+function openClearModal(nodeType) {
+    targetClearType = nodeType;
+    const modal = document.getElementById('clear-modal');
+    if (modal) modal.classList.remove('hidden');
+}
+
+function closeClearModal() {
+    targetClearType = null;
+    const modal = document.getElementById('clear-modal');
+    if (modal) modal.classList.add('hidden');
+}
+
+async function confirmClearData() {
+    if (!database || !targetClearType) return;
+    await database.ref(`artifacts/${appId}/${targetClearType}`).remove();
+    closeClearModal();
+    showNotification("تم التصفير سحابياً بنجاح.");
+}
+
+async function closeDay() {
+    if (!database) return;
+    const shippedOrders = orders.filter(o => o.status === 'Shipped');
+    const pendingOrders = orders.filter(o => o.status === 'Pending');
+    if (shippedOrders.length === 0) {
+        showNotification("لا يوجد أوردرات مشحونة اليوم لتقفيلها!");
+        return;
+    }
+    const updates = {};
+    shippedOrders.forEach(o => {
+        updates[o.trackingNumber] = null;
+    });
+    await database.ref(`artifacts/${appId}/orders`).update(updates);
+    showNotification(`✔️ تم تقفيل اليوم: حذف (${shippedOrders.length}) أوردر مشحون والاحتفاظ بـ (${pendingOrders.length}) معلق.`);
+}
+
+function toggleLeoFlag(trackingNumber, currentStatus) {
+    if (!database) return;
+    const newStatus = !currentStatus;
+    database.ref(`artifacts/${appId}/orders/${trackingNumber}`).update({ isLeo: newStatus }).then(() => {
+        showNotification(newStatus ? "⚠️ تم تفعيل علامة LEO للأوردر!" : "✅ تم إلغاء علامة LEO عن الأوردر.");
+    });
 }

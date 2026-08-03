@@ -34,6 +34,9 @@
                 <button onclick="switchTab('upload')" id="tab-upload" class="tab-btn px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 whitespace-nowrap transition-all duration-200 bg-white text-rose-700 shadow-sm">
                     <i data-lucide="upload-cloud" class="w-4 h-4"></i> الرفع واللوحة
                 </button>
+                <button onclick="switchTab('orders-management')" id="tab-orders-management" class="tab-btn px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 whitespace-nowrap transition-all duration-200 text-white hover:bg-white/10">
+                    <i data-lucide="shopping-bag" class="w-4 h-4"></i> إدارة الأوردرات
+                </button>
                 <button onclick="switchTab('returns-tab')" id="tab-returns" class="tab-btn px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 whitespace-nowrap transition-all duration-200 text-white hover:bg-white/10">
                     <i data-lucide="package-x" class="w-4 h-4"></i> صفحة المرتجعات
                 </button>
@@ -125,9 +128,12 @@
                         </div>
                     </div>
 
-                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
-                        <button onclick="clearAllOrders('orders')" class="w-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold py-2 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all">
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 space-y-2">
+                        <button onclick="openClearModal('orders')" class="w-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold py-2 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all">
                             <i data-lucide="rotate-ccw" class="w-4 h-4"></i> تصفير الأوردرات بالكامل
+                        </button>
+                        <button onclick="closeDay()" class="w-full bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold py-2 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all">
+                            <i data-lucide="archive" class="w-4 h-4"></i> تقفيل اليوم (حذف المشحون فقط)
                         </button>
                     </div>
                 </div>
@@ -145,7 +151,6 @@
                                 <tr>
                                     <th class="p-3 font-bold">رقم الأوردر</th>
                                     <th class="p-3 font-bold">رقم التتبع</th>
-                                    <th class="p-3 font-bold">التحصيل</th>
                                     <th class="p-3 font-bold">الملاحظات (نوتس)</th>
                                     <th class="p-3 font-bold">الحالة</th>
                                     <th class="p-3 font-bold text-center">المسؤول</th>
@@ -155,6 +160,38 @@
                             <tbody id="orders-table-body" class="divide-y divide-slate-100"></tbody>
                         </table>
                     </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= تبويب إدارة الأوردرات الشاملة (المنتجات و LEO) ================= -->
+        <section id="section-orders-management" class="hidden space-y-6">
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h2 class="text-lg font-extrabold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="shopping-bag" class="text-rose-600"></i> إدارة الأوردرات الشاملة (مع علامة LEO)
+                        </h2>
+                        <p class="text-slate-400 text-xs mt-1">التحكم الكامل ببيانات الطرود، تفعيل علامة الحظر (LEO)، ومتابعة المنتجات والملاحظات</p>
+                    </div>
+                    <input type="text" id="search-mgmt-input" oninput="filterOrdersMgmtTable(this.value)" placeholder="ابحث باسم المنتج، رقم الأوردر أو التتبع..." class="pl-3 pr-10 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-rose-500 w-full sm:w-80">
+                </div>
+                <div class="overflow-x-auto border border-slate-100 rounded-xl max-h-[520px] overflow-y-auto">
+                    <table class="w-full text-right text-sm">
+                        <thead class="bg-slate-50 text-slate-500 sticky top-0 shadow-sm z-10">
+                            <tr>
+                                <th class="p-3 font-bold">رقم الأوردر</th>
+                                <th class="p-3 font-bold">رقم التتبع</th>
+                                <th class="p-3 font-bold">التحصيل (COD)</th>
+                                <th class="p-3 font-bold">المنتجات (Products)</th>
+                                <th class="p-3 font-bold">الملاحظات</th>
+                                <th class="p-3 font-bold">الحالة</th>
+                                <th class="p-3 font-bold">حالة LEO</th>
+                                <th class="p-3 font-bold text-center">تفاصيل الإسكان</th>
+                            </tr>
+                        </thead>
+                        <tbody id="orders-mgmt-table-body" class="divide-y divide-slate-100"></tbody>
+                    </table>
                 </div>
             </div>
         </section>
@@ -205,7 +242,7 @@
                     </div>
 
                     <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
-                        <button onclick="clearAllOrders('returns')" class="w-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold py-2 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all">
+                        <button onclick="openClearModal('returns')" class="w-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold py-2 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition-all">
                             <i data-lucide="rotate-ccw" class="w-4 h-4"></i> تصفير المرتجعات بالكامل
                         </button>
                     </div>
@@ -239,6 +276,31 @@
 
         <!-- ================= تبويب محطة الموبايل والكاميرا ================= -->
         <section id="section-scanner" class="hidden space-y-6">
+            <!-- إحصائيات الإسكان الحية في محطة الموبايل -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between">
+                    <div>
+                        <p class="text-slate-400 text-xs font-bold">إجمالي أوردرات اليوم</p>
+                        <h3 id="stat-scanner-total" class="text-2xl font-extrabold text-slate-800 mt-1">0</h3>
+                    </div>
+                    <div class="bg-blue-50 text-blue-600 p-3 rounded-xl"><i data-lucide="boxes" class="w-6 h-6"></i></div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between">
+                    <div>
+                        <p class="text-slate-400 text-xs font-bold">تم شحنها بنجاح</p>
+                        <h3 id="stat-scanner-shipped" class="text-2xl font-extrabold text-emerald-600 mt-1">0</h3>
+                    </div>
+                    <div class="bg-emerald-50 text-emerald-600 p-3 rounded-xl"><i data-lucide="check-circle-2" class="w-6 h-6"></i></div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between">
+                    <div>
+                        <p class="text-slate-400 text-xs font-bold">متبقي قيد الانتظار</p>
+                        <h3 id="stat-scanner-pending" class="text-2xl font-extrabold text-amber-500 mt-1">0</h3>
+                    </div>
+                    <div class="bg-amber-50 text-amber-500 p-3 rounded-xl"><i data-lucide="clock" class="w-6 h-6"></i></div>
+                </div>
+            </div>
+
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div class="lg:col-span-2 space-y-4">
                     <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 relative overflow-hidden">
@@ -279,6 +341,16 @@
                                 <div class="bg-white text-amber-500 p-4 rounded-full shadow-lg"><i data-lucide="alert-triangle" class="w-12 h-12"></i></div>
                                 <h4 class="text-2xl font-extrabold tracking-wide">تنبيه: تم مسحه مسبقاً!</h4>
                                 <p id="overlay-duplicate-id" class="text-sm font-mono text-amber-500 bg-white/95 px-3 py-1 rounded-lg font-bold">تم إسكانه بالفعل</p>
+                            </div>
+                            <div id="overlay-leo" class="absolute inset-0 bg-amber-600 text-white flex flex-col items-center justify-center p-6 gap-4 opacity-0 pointer-events-none transition-all duration-150 z-20">
+                                <div class="bg-white text-amber-600 p-4 rounded-full shadow-lg animate-bounce"><i data-lucide="shield-alert" class="w-12 h-12"></i></div>
+                                <div class="text-center space-y-1">
+                                    <h4 class="text-2xl font-extrabold tracking-wide">⚠️ الأوردر عليه علامة LEO</h4>
+                                    <p class="text-sm text-amber-100 font-bold bg-black/30 px-3 py-1.5 rounded-lg">ممنوع الإسكان! يرجى مراجعة إدارة الأوردرات أولاً</p>
+                                </div>
+                                <button onclick="document.getElementById('overlay-leo').classList.remove('overlay-active')" class="bg-white text-amber-700 font-extrabold py-3 px-6 rounded-xl shadow-md text-sm transition-all flex items-center gap-2">
+                                    <i data-lucide="check" class="w-4 h-4"></i> فهمت، استمر
+                                </button>
                             </div>
                             <div id="overlay-error" class="absolute inset-0 bg-rose-600 text-white flex flex-col items-center justify-center p-6 gap-4 opacity-0 pointer-events-none transition-all duration-150 z-20">
                                 <div class="bg-white text-rose-600 p-4 rounded-full shadow-lg animate-pulse"><i data-lucide="x" class="w-12 h-12"></i></div>
@@ -372,6 +444,25 @@
     <!-- حاوية الـ PDF المؤقتة النظيفة والآمنة للطباعة الشاملة -->
     <div id="pdf-template-wrapper" class="hidden">
         <div id="pdf-container-render"></div>
+    </div>
+
+    <!-- نافذة تأكيد تصفير البيانات المخصصة (Modal) -->
+    <div id="clear-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 text-center shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-200">
+            <div class="bg-rose-100 text-rose-600 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="alert-triangle" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-lg font-extrabold text-slate-800 mb-2">هل أنت متأكد من تصفير البيانات بالكامل؟</h3>
+            <p class="text-xs text-slate-500 mb-6">سيتم حذف كافة البيانات التابعة لهذا التبويب من السحابة المشتركة، ولا يمكن التراجع عن هذه الخطوة.</p>
+            <div class="flex items-center gap-3">
+                <button onclick="confirmClearData()" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl text-sm transition-all shadow-md font-extrabold">
+                    نعم، تأكيد التصفير
+                </button>
+                <button onclick="closeClearModal()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-sm transition-all font-extrabold">
+                    إلغاء
+                </button>
+            </div>
+        </div>
     </div>
 
     <script src="js/config.js"></script>

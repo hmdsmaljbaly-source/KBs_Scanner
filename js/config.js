@@ -16,3 +16,4 @@ let returnsList = [];
 let workerName = "عامل المخزن";
 let typingTimer;
 let audioCtx = null;
+let targetClearType = null;
