@@ -6,6 +6,9 @@ let errorPaused = false;
 let buffer = "";
 let lastKeyTime = Date.now();
 
+let returnsQrCode = null;
+let returnsScannerActive = false;
+
 document.addEventListener('keydown', (e) => {
     try {
         if (!document.activeElement || ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
@@ -14,7 +17,12 @@ document.addEventListener('keydown', (e) => {
         lastKeyTime = currentTime;
         if (e.key === "Enter") {
             if (buffer.length >= 3) {
-                processBarcode(buffer);
+                const secRet = document.getElementById('section-returns-tab');
+                if (secRet && !secRet.classList.contains('hidden')) {
+                    processReturnBarcode(buffer);
+                } else {
+                    processBarcode(buffer);
+                }
                 buffer = "";
                 e.preventDefault();
                 const logBox = document.getElementById('live-scan-log');
@@ -106,6 +114,88 @@ async function stopScanning() {
 function onScanSuccess(decodedText) {
     if (errorPaused) return;
     processBarcode(decodedText);
+}
+
+// ================= كاميرا ومحرك إسكان المرتجعات الفوري (Returns Mini Scanner) =================
+async function startReturnsScanner() {
+    try {
+        if (!returnsQrCode) returnsQrCode = new Html5Qrcode("returns-reader");
+        const config = { fps: 10, qrbox: { width: 220, height: 140 }, aspectRatio: 1.333333 };
+        await returnsQrCode.start({ facingMode: "environment" }, config, onReturnsScanSuccess, () => {});
+        returnsScannerActive = true;
+        const startBtn = document.getElementById('btn-start-ret-scan');
+        const stopBtn = document.getElementById('btn-stop-ret-scan');
+        if (startBtn) startBtn.classList.add('hidden');
+        if (stopBtn) stopBtn.classList.remove('hidden');
+    } catch (err) {
+        console.error("خطأ تشغيل ماسح المرتجعات:", err);
+        showNotification("⚠️ لم نتمكن من الوصول لكاميرا المرتجعات");
+    }
+}
+
+async function stopReturnsScanner() {
+    if (returnsQrCode && returnsQrCode.isScanning) {
+        try {
+            await returnsQrCode.stop();
+            returnsScannerActive = false;
+            const startBtn = document.getElementById('btn-start-ret-scan');
+            const stopBtn = document.getElementById('btn-stop-ret-scan');
+            if (startBtn) startBtn.classList.remove('hidden');
+            if (stopBtn) stopBtn.classList.add('hidden');
+        } catch (e) {}
+    }
+}
+
+function onReturnsScanSuccess(decodedText) {
+    processReturnBarcode(decodedText);
+}
+
+async function processReturnBarcode(barcode) {
+    try {
+        if (!barcode) return;
+        const safeBarcode = String(barcode).trim().toLowerCase();
+        if (!safeBarcode) return;
+
+        const validReturns = Array.isArray(returnsList) ? returnsList : [];
+        const retIdx = validReturns.findIndex(r => r && ((r.trackingNumber && String(r.trackingNumber).toLowerCase() === safeBarcode) || (r.orderId && String(r.orderId).toLowerCase() === safeBarcode)));
+        const logBox = document.getElementById('returns-scan-log');
+
+        if (retIdx !== -1) {
+            const targetRet = validReturns[retIdx];
+            if (targetRet.status === 'Shipped') {
+                playSirenAlarm(0.5);
+                vibrateDevice([200, 100, 200]);
+                showNotification("⚠️ هذا المرتجع تم مسحه واستلامه مسبقاً!");
+                if (logBox) logBox.innerHTML = `<p class="text-amber-600 font-bold border-b border-slate-100 py-1 text-[11px]">⚠️ مكرر: (${targetRet.orderId || '—'}) مستلم بالفعل</p>` + (logBox.innerHTML || '');
+            } else {
+                if (database && targetRet.trackingNumber) {
+                    await database.ref(`artifacts/${appId}/returns/${targetRet.trackingNumber}`).update({ status: 'Shipped', scanTime: getFormattedTimestamp(), scannedBy: workerName });
+                }
+                playTone(900, 'triangle', 200);
+                vibrateDevice([100, 50, 100]);
+                showNotification(`✓ تم استلام المرتجع بنجاح: ${targetRet.orderId || '—'}`);
+                if (logBox) logBox.innerHTML = `<p class="text-emerald-600 font-bold border-b border-slate-100 py-1 text-[11px]">✓ تم الاستلام: (${targetRet.orderId || '—'}) | ${targetRet.trackingNumber}</p>` + (logBox.innerHTML || '');
+            }
+            return;
+        }
+
+        playBuzzSound();
+        vibrateDevice([400, 100, 400]);
+        showNotification("❌ الباركود غير مسجل بقائمة المرتجعات!");
+        if (logBox) logBox.innerHTML = `<p class="text-rose-600 font-bold border-b border-slate-100 py-1 text-[11px]">❌ خطأ: (${barcode}) غير مسجل بالمرتجعات</p>` + (logBox.innerHTML || '');
+    } catch (err) {
+        console.error("Error processing return barcode:", err);
+    }
+}
+
+function simulateReturnsScanAction() {
+    try {
+        const inp = document.getElementById('ret-sim-input');
+        const val = inp ? inp.value.trim() : "";
+        if (!val) return;
+        processReturnBarcode(val);
+        inp.value = "";
+    } catch(e) {}
 }
 
 function triggerOverlay(id, isError = false) {

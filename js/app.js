@@ -19,6 +19,7 @@ window.switchTab = (tabId) => {
         const targetSec = document.getElementById(`section-${tabId}`);
         if(targetSec) targetSec.classList.remove('hidden');
         if (tabId === 'scanner') { startScanning(); } else { stopScanning(); }
+        if (tabId !== 'returns-tab' && typeof stopReturnsScanner === 'function') { stopReturnsScanner(); }
         if (typeof lucide !== 'undefined') lucide.createIcons();
     } catch (e) { console.error("Error switching tab:", e); }
 };

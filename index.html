@@ -196,7 +196,7 @@
             </div>
         </section>
 
-        <!-- ================= تبويب صفحة المرتجعات ================= -->
+        <!-- ================= تبويب صفحة المرتجعات (مع الماسح الفوري) ================= -->
         <section id="section-returns-tab" class="hidden space-y-6">
             <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between col-span-2">
@@ -248,33 +248,75 @@
                     </div>
                 </div>
 
-                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 lg:col-span-3">
-                    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
-                        <h2 class="text-lg font-extrabold text-slate-800 flex items-center gap-2">
-                            <i data-lucide="table-properties" class="text-amber-600"></i> المرتجعات المرفوعة على السحابة
-                        </h2>
-                        <input type="text" id="search-returns-input" oninput="filterTable('returns-table-body', this.value)" placeholder="ابحث في المرتجعات..." class="pl-3 pr-10 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 w-full sm:w-64">
+                <div class="lg:col-span-3 space-y-6">
+                    <!-- محطة كاميرا الإسكان السريع الخاصة بالمرتجعات (Returns Mini Scanner Station) -->
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4 border-b border-slate-100 pb-3">
+                            <div>
+                                <h3 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                                    <i data-lucide="scan-barcode" class="text-amber-600"></i> محطة الإسكان السريع للمرتجعات (Mini Returns Scanner)
+                                </h3>
+                                <p class="text-xs text-slate-400 mt-0.5">امسح باركود الطرد المرتجع لتسجيل استلامه فورياً بالمستودع دون الحاجة للرجوع لمحطة الموبايل الرئيسية</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button id="btn-start-ret-scan" onclick="startReturnsScanner()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold px-4 py-2 rounded-xl text-xs transition-all flex items-center gap-1.5 shadow-sm">
+                                    <i data-lucide="play" class="w-3.5 h-3.5"></i> تشغيل الكاميرا
+                                </button>
+                                <button id="btn-stop-ret-scan" onclick="stopReturnsScanner()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold px-4 py-2 rounded-xl text-xs transition-all flex items-center gap-1.5 hidden">
+                                    <i data-lucide="square" class="w-3.5 h-3.5 text-rose-600"></i> إيقاف
+                                </button>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+                            <div class="md:col-span-1">
+                                <div class="w-full aspect-[4/3] bg-slate-900 rounded-xl overflow-hidden border border-slate-200 relative flex items-center justify-center">
+                                    <div id="returns-reader" class="w-full h-full"></div>
+                                    <div class="absolute bottom-2 inset-x-2 text-center text-[10px] bg-black/60 text-amber-300 font-bold py-1 px-2 rounded-lg pointer-events-none">جاهز لمسح المرتجعات</div>
+                                </div>
+                            </div>
+                            <div class="md:col-span-2 space-y-3">
+                                <div class="flex items-center gap-2">
+                                    <input type="text" id="ret-sim-input" placeholder="إدخال يدوي لرقم التتبع أو الباركود..." class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-mono focus:ring-2 focus:ring-amber-500">
+                                    <button onclick="simulateReturnsScanAction()" class="bg-slate-800 hover:bg-slate-900 text-white font-extrabold px-4 py-2 rounded-xl text-xs shrink-0 transition-all">إسكان يدوي</button>
+                                </div>
+                                <div class="bg-slate-50 border border-slate-100 rounded-xl p-2.5 max-h-[110px] overflow-y-auto">
+                                    <div class="text-[10px] font-bold text-slate-400 mb-1">سجل إسكان المرتجعات الفوري:</div>
+                                    <div id="returns-scan-log" class="space-y-1 font-mono text-[11px]">
+                                        <p class="italic text-slate-400 text-center py-1">في انتظار مسح أول طرد مرتجع...</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                    <div class="overflow-x-auto border border-slate-100 rounded-xl max-h-[440px] overflow-y-auto">
-                        <table class="w-full text-right text-sm">
-                            <thead class="bg-slate-50 text-slate-500 sticky top-0 shadow-sm z-10">
-                                <tr>
-                                    <th class="p-3 font-bold">رقم الأوردر</th>
-                                    <th class="p-3 font-bold">رقم التتبع</th>
-                                    <th class="p-3 font-bold">ملاحظات المرتجع</th>
-                                    <th class="p-3 font-bold">الحالة</th>
-                                    <th class="p-3 font-bold text-center">المسؤول</th>
-                                    <th class="p-3 font-bold text-center">الوقت</th>
-                                </tr>
-                            </thead>
-                            <tbody id="returns-table-body" class="divide-y divide-slate-100"></tbody>
-                        </table>
+
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
+                            <h2 class="text-lg font-extrabold text-slate-800 flex items-center gap-2">
+                                <i data-lucide="table-properties" class="text-amber-600"></i> المرتجعات المرفوعة على السحابة
+                            </h2>
+                            <input type="text" id="search-returns-input" oninput="filterTable('returns-table-body', this.value)" placeholder="ابحث في المرتجعات..." class="pl-3 pr-10 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 w-full sm:w-64">
+                        </div>
+                        <div class="overflow-x-auto border border-slate-100 rounded-xl max-h-[440px] overflow-y-auto">
+                            <table class="w-full text-right text-sm">
+                                <thead class="bg-slate-50 text-slate-500 sticky top-0 shadow-sm z-10">
+                                    <tr>
+                                        <th class="p-3 font-bold">رقم الأوردر</th>
+                                        <th class="p-3 font-bold">رقم التتبع</th>
+                                        <th class="p-3 font-bold">ملاحظات المرتجع</th>
+                                        <th class="p-3 font-bold">الحالة</th>
+                                        <th class="p-3 font-bold text-center">المسؤول</th>
+                                        <th class="p-3 font-bold text-center">الوقت</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="returns-table-body" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>
         </section>
 
-        <!-- ================= تبويب محطة الموبايل والكاميرا ================= -->
+        <!-- ================= تبويب محطة الموبايل والكاميرا الرئيسية ================= -->
         <section id="section-scanner" class="hidden space-y-6">
             <!-- إحصائيات الإسكان الحية في محطة الموبايل -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -385,52 +427,104 @@
             </div>
         </section>
 
-        <!-- ================= تبويب التقارير والإغلاق والـ PDF ================= -->
+        <!-- ================= تبويب التقارير والإغلاق وتصدير الإكسيل ================= -->
         <section id="section-reports" class="hidden space-y-6">
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div class="lg:col-span-1 space-y-4">
-                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between h-full">
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                <!-- الشريط الجانبي الهامشي (Marginal Courier Info Box & Missing Orders) -->
+                <div class="lg:col-span-1 space-y-6">
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 space-y-4">
+                        <h3 class="text-base font-extrabold text-slate-800 flex items-center gap-2 border-b border-slate-100 pb-2.5">
+                            <i data-lucide="user-check" class="text-rose-600"></i> بيانات المندوب المستلم
+                        </h3>
+                        <div class="space-y-3 text-xs">
+                            <div class="space-y-1">
+                                <label class="font-bold text-slate-700">اسم المندوب:</label>
+                                <input type="text" id="pdf-courier-name" value="أحمد عبد العزيز" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-bold text-slate-800 focus:ring-2 focus:ring-rose-500">
+                            </div>
+                            <div class="space-y-1">
+                                <label class="font-bold text-slate-700">رقم الهوية / البطاقة:</label>
+                                <input type="text" id="pdf-courier-id" value="29605121401258" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono focus:ring-2 focus:ring-rose-500">
+                            </div>
+                            <div class="space-y-1">
+                                <label class="font-bold text-slate-700">رقم لوحة المركبة:</label>
+                                <input type="text" id="pdf-car-plate" value="أ ب ج 4951" class="w-full px-3 py-2 border border-slate-200 rounded-xl font-extrabold focus:ring-2 focus:ring-rose-500">
+                            </div>
+                            <p class="text-[11px] text-slate-400 italic">* ستدمج هذه البيانات تلقائياً في مانيفست التسليم الرسمي عند الطباعة أو التحميل.</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between">
                         <div>
                             <div class="flex items-center justify-between mb-2">
-                                <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-1.5">
-                                    <i data-lucide="package-minus" class="text-amber-500"></i> الأوردرات المتبقية قيد الانتظار
+                                <h2 class="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+                                    <i data-lucide="clock" class="text-amber-500"></i> متبقي قيد الانتظار
                                 </h2>
                                 <span id="badge-missing-count" class="bg-rose-100 text-rose-700 text-[10px] font-extrabold px-2 py-0.5 rounded-full">0 معلقة</span>
                             </div>
-                            <div id="missing-orders-list" class="space-y-1.5 max-h-[280px] overflow-y-auto">
+                            <div id="missing-orders-list" class="space-y-1.5 max-h-[320px] overflow-y-auto mt-3">
                                 <div class="text-center text-slate-400 py-6 text-xs">لا يوجد أوردرات معلقة حالياً.</div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="lg:col-span-2 space-y-4">
-                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-6">
-                        <div>
+                <!-- المحور الرئيسي: بطاقات تقارير الـ PDF وتصدير الإكسيل (Dual Reports & Excel) -->
+                <div class="lg:col-span-3 space-y-6">
+                    <!-- التقرير الأول: مانيفست تسليم المندوب الرسمي (Courier Manifest) -->
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                        <div class="space-y-1.5 max-w-xl">
                             <h2 class="text-lg font-extrabold text-slate-800 flex items-center gap-2">
-                                <i data-lucide="printer" class="text-rose-600"></i> طباعة مستند التسليم النهائي الشامل (الأوردرات + المرتجعات)
+                                <i data-lucide="file-text" class="text-rose-600"></i> مانيفست تسليم المندوب الرسمي (Courier Manifest)
                             </h2>
-                            <p class="text-slate-400 text-xs mt-0.5">أدخل تفاصيل الهوية والمركبة للمندوب المستلم لدمجها بالتقرير الرسمي</p>
+                            <p class="text-xs text-slate-500 leading-relaxed">وثيقة تسليم رسمية تتضمن أرقام الطرود المشحونة، ومسؤول الإسكان، وإحصائيات الوردية مع جدول المرتجعات المستلمة، بالإضافة لخانة التوقيعات المشتركة.</p>
                         </div>
-
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <div class="space-y-1.5">
-                                <label class="text-xs font-bold text-slate-700">المندوب المستلم:</label>
-                                <input type="text" id="pdf-courier-name" value="أحمد عبد العزيز" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-rose-500">
-                            </div>
-                            <div class="space-y-1.5">
-                                <label class="text-xs font-bold text-slate-700">رقم الهوية للمندوب:</label>
-                                <input type="text" id="pdf-courier-id" value="29605121401258" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-rose-500">
-                            </div>
-                            <div class="space-y-1.5">
-                                <label class="text-xs font-bold text-slate-700">رقم لوحة السيارة:</label>
-                                <input type="text" id="pdf-car-plate" value="أ ب ج 4951" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-rose-500">
-                            </div>
+                        <div class="flex items-center gap-3 w-full sm:w-auto shrink-0">
+                            <button onclick="generateCourierManifestPDF('download')" class="flex-1 sm:flex-none bg-rose-600 hover:bg-rose-700 text-white font-extrabold py-3 px-5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all">
+                                <i data-lucide="download" class="w-4 h-4"></i> تحميل PDF
+                            </button>
+                            <button onclick="generateCourierManifestPDF('print')" class="flex-1 sm:flex-none bg-slate-800 hover:bg-slate-900 text-white font-extrabold py-3 px-5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all">
+                                <i data-lucide="printer" class="w-4 h-4 text-emerald-400"></i> طباعة مباشرة
+                            </button>
                         </div>
+                    </div>
 
-                        <button onclick="generatePDFReport()" class="w-full bg-gradient-to-r from-rose-600 to-amber-600 text-white font-extrabold py-4 px-6 rounded-2xl text-base flex items-center justify-center gap-2.5 shadow-md transition-all active:scale-98">
-                            <i data-lucide="file-check-2" class="w-5 h-5"></i> تحميل تقرير ومستند التسليم النهائي (PDF)
-                        </button>
+                    <!-- التقرير الثاني: تقرير الإغلاق والجرد الداخلي (Internal Audit Report) -->
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                        <div class="space-y-1.5 max-w-xl">
+                            <h2 class="text-lg font-extrabold text-slate-800 flex items-center gap-2">
+                                <i data-lucide="clipboard-check" class="text-amber-600"></i> تقرير الإغلاق والجرد الداخلي (Internal Audit Report)
+                            </h2>
+                            <p class="text-xs text-slate-500 leading-relaxed">تقرير داخلي مفصل لمراقبة المخازن والإدارة، يشمل كافة البيانات الداخلية (رقم الأوردر، التتبع، التحصيل COD، أسماء المنتجات Products، الملاحظات، المسؤول، والحالة).</p>
+                        </div>
+                        <div class="flex items-center gap-3 w-full sm:w-auto shrink-0">
+                            <button onclick="generateInternalAuditPDF('download')" class="flex-1 sm:flex-none bg-amber-600 hover:bg-amber-700 text-white font-extrabold py-3 px-5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all">
+                                <i data-lucide="file-down" class="w-4 h-4"></i> تحميل PDF الداخلي
+                            </button>
+                            <button onclick="generateInternalAuditPDF('print')" class="flex-1 sm:flex-none bg-slate-800 hover:bg-slate-900 text-white font-extrabold py-3 px-5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-sm transition-all">
+                                <i data-lucide="printer" class="w-4 h-4 text-amber-400"></i> طباعة داخلي
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- تصدير كشوفات الإكسيل الفورية (Filtered Excel Export Feature) -->
+                    <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white p-6 rounded-2xl shadow-md border border-slate-700 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                        <div class="space-y-1.5 max-w-xl">
+                            <h2 class="text-lg font-extrabold flex items-center gap-2">
+                                <i data-lucide="table-2" class="text-emerald-400"></i> تصدير كشوفات شيت الإكسيل (Filtered Excel Export)
+                            </h2>
+                            <p class="text-xs text-slate-300 leading-relaxed">استخراج ملفات `.xlsx` جاهزة ومنسقة بأسماء الحقول العربية مباشرة من السحابة، مع إمكانية تحديد نوع البيانات المطلوبة عبر القائمة المستدلة.</p>
+                        </div>
+                        <div class="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto shrink-0">
+                            <select id="excel-filter-type" class="w-full sm:w-48 bg-slate-950 text-white font-extrabold text-xs border border-slate-600 rounded-xl px-3 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                                <option value="all">كافة الأوردرات (All)</option>
+                                <option value="shipped">المشحون فقط (Shipped)</option>
+                                <option value="pending">المعلق قيد الانتظار (Pending)</option>
+                                <option value="returns">المرتجعات فقط (Returns)</option>
+                            </select>
+                            <button onclick="exportFilteredExcel()" class="w-full sm:w-auto bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-extrabold py-3 px-6 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg transition-all whitespace-nowrap">
+                                <i data-lucide="sheet" class="w-4 h-4"></i> تحميل شيت إكسيل
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

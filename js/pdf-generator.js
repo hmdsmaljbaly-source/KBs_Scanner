@@ -1,176 +1,480 @@
-// ================= محرك الـ PDF المتسلسل مع فرز المتبقي المعلق في آخر جدول الأوردرات =================
-function generatePDFReport() {
-    if (orders.length === 0 && returnsList.length === 0) { alert("لا توجد أي بيانات لطباعتها حالياً."); return; }
-    const loader = document.createElement('div');
-    loader.className = "fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center text-slate-800 text-lg font-bold";
-    loader.innerHTML = `<div class="bg-white p-6 rounded-2xl text-center shadow-xl"><div class="w-12 h-12 border-4 border-rose-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div><p>جاري ترتيب الأوردرات وفصل المعلق في ذيل الجدول...</p></div>`;
-    document.body.appendChild(loader);
+// ================= محرك الـ PDF والطباعة المباشرة وتصدير الإكسيل =================
+
+function getCourierDetails() {
+    const name = (document.getElementById('pdf-courier-name') && document.getElementById('pdf-courier-name').value.trim()) || '—';
+    const id = (document.getElementById('pdf-courier-id') && document.getElementById('pdf-courier-id').value.trim()) || '—';
+    const plate = (document.getElementById('pdf-car-plate') && document.getElementById('pdf-car-plate').value.trim()) || '—';
+    return { name, id, plate };
+}
+
+function createPrintWindow(htmlContent, title) {
+    try {
+        const win = window.open('', '_blank', 'width=900,height=700,scrollbars=yes,resizable=yes');
+        if (!win) {
+            alert("يرجى السماح بالنوافذ المنبثقة (Popups) لتشغيل الطباعة المباشرة.");
+            return;
+        }
+        win.document.open();
+        win.document.write(`
+            <!DOCTYPE html>
+            <html lang="ar" dir="rtl">
+            <head>
+                <meta charset="UTF-8">
+                <title>${title}</title>
+                <style>
+                    body { font-family: 'Tajawal', Arial, sans-serif; padding: 20px; color: #1e293b; background: #fff; line-height: 1.5; }
+                    table { width: 100%; border-collapse: collapse; margin-top: 15px; margin-bottom: 15px; font-size: 11px; }
+                    th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: right; }
+                    th { background-color: #f8fafc; font-weight: bold; color: #334155; }
+                    tr:nth-child(even) { background-color: #f8fafc; }
+                    .header { border-bottom: 2px solid #be123c; padding-bottom: 15px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+                    .header h1 { font-size: 20px; margin: 0; color: #1e293b; font-weight: 900; }
+                    .header p { margin: 3px 0 0 0; color: #64748b; font-size: 12px; }
+                    .info-box { background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 8px; margin-bottom: 15px; display: flex; justify-content: space-between; font-size: 12px; }
+                    .signatures { display: flex; justify-content: space-between; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e2e8f0; page-break-inside: avoid; }
+                    .sig-box { width: 45%; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 15px; text-align: center; background-color: #f8fafc; font-size: 12px; font-weight: bold; }
+                    .badge-shipped { color: #047857; font-weight: bold; }
+                    .badge-pending { color: #d97706; font-weight: bold; }
+                    @media print {
+                        body { padding: 0; }
+                        button { display: none; }
+                        .no-print { display: none; }
+                    }
+                </style>
+            </head>
+            <body>
+                <div class="no-print" style="margin-bottom: 20px; text-align: left;">
+                    <button onclick="window.print()" style="background: #be123c; color: #fff; border: none; padding: 8px 16px; font-weight: bold; border-radius: 6px; cursor: pointer;">🖨️ بدء الطباعة</button>
+                    <button onclick="window.close()" style="background: #e2e8f0; color: #334155; border: none; padding: 8px 16px; font-weight: bold; border-radius: 6px; cursor: pointer; margin-right: 10px;">إغلاق</button>
+                </div>
+                ${htmlContent}
+                <script>
+                    setTimeout(() => { window.print(); }, 500);
+                </script>
+            </body>
+            </html>
+        `);
+        win.document.close();
+    } catch (e) {
+        console.error("Print window error:", e);
+    }
+}
+
+// 1. تقرير المانيفست الرسمي (Courier Manifest)
+function generateCourierManifestPDF(mode = 'download') {
+    if (orders.length === 0 && returnsList.length === 0) {
+        alert("لا توجد أي بيانات لطباعتها حالياً.");
+        return;
+    }
 
     const now = new Date();
     const dateStr = now.toLocaleDateString('ar-EG', { year: 'numeric', month: 'numeric', day: 'numeric' });
     const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    const courier = getCourierDetails();
 
     const shippedOrders = orders.filter(o => o.status === 'Shipped');
-    const pendingOrders = orders.filter(o => o.status === 'Pending');
     const scannedReturns = returnsList.filter(r => r.status === 'Shipped');
+    
+    let totalCod = 0;
+    shippedOrders.forEach(o => {
+        let num = parseFloat(o.cod);
+        if (!isNaN(num)) totalCod += num;
+    });
 
-    let totalCod = 0; shippedOrders.forEach(o => { let num = parseFloat(o.cod); if(!isNaN(num)) totalCod += num; });
-
-    const cName = document.getElementById('pdf-courier-name').value || '—';
-    const cId = document.getElementById('pdf-courier-id').value || '—';
-    const cPlate = document.getElementById('pdf-car-plate').value || '—';
-
-    const renderContainer = document.getElementById('pdf-container-render'); renderContainer.innerHTML = '';
-
-    function createHeaderHTML(subtitle) {
-        return `
-            <div style="width: 100%; border-bottom: 2px solid #be123c; padding-bottom: 10px; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center;">
-                <div style="display: flex; align-items: center; gap: 12px;">
-                    <img src="logo.png" style="width: 55px; height: 55px; object-fit: contain;" onerror="this.style.display='none';">
-                    <div>
-                        <h2 style="font-size: 15px; font-weight: 900; margin: 0; color: #1e293b;">KOREAN BEAUTYS LOGISTICS</h2>
-                        <p style="font-size: 9px; color: #64748b; margin: 2px 0 0 0; font-weight: bold;">${subtitle}</p>
-                    </div>
-                </div>
-                <div style="text-align: left; font-size: 9px; color: #64748b;">
-                    <p style="margin: 0;"><strong>التاريخ:</strong> ${dateStr}</p><p style="margin: 2px 0 0 0;"><strong>الوقت:</strong> ${timeStr}</p>
-                </div>
+    let htmlContent = `
+        <div class="header">
+            <div>
+                <h1>KOREAN BEAUTYS LOGISTICS</h1>
+                <p>مانيفست تسليم المندوب الرسمي (Official Courier Manifest)</p>
             </div>
-        `;
+            <div style="text-align: left; font-size: 12px; color: #64748b;">
+                <div><strong>التاريخ:</strong> ${dateStr}</div>
+                <div><strong>الوقت:</strong> ${timeStr}</div>
+            </div>
+        </div>
+
+        <div style="background-color: #fff1f2; border: 1px solid #ffe4e6; padding: 12px; border-radius: 8px; margin-bottom: 15px; font-size: 13px; color: #881337; line-height: 1.6;">
+            نقر نحن إدارة مستودعات <strong>Korean Beautys</strong> بأنه قد تم تسليم المندوب الموضح تفاصيله أدناه طرداً مغلفة بالكامل عددها الإجمالي (<strong>${shippedOrders.length} طرد</strong>)، محصلة بإجمالي مبالغ قيمتها (<strong>${totalCod.toLocaleString()} ج.م</strong>) عهدة الناقل للاعتماد المتبادل.
+        </div>
+
+        <div class="info-box">
+            <div><strong>المندوب المستلم:</strong> ${courier.name}</div>
+            <div><strong>رقم الهوية:</strong> ${courier.id}</div>
+            <div><strong>رقم لوحة السيارة:</strong> ${courier.plate}</div>
+            <div><strong>إجمالي الطرود:</strong> ${shippedOrders.length}</div>
+        </div>
+
+        <h3 style="color: #047857; font-size: 14px; margin-bottom: 5px;">🚚 الطرود المسلمة عهدة للناقل (الأوردرات المشحونة)</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 40px; text-align: center;">#</th>
+                    <th>رقم الأوردر</th>
+                    <th>رقم التتبع (Tracking)</th>
+                    <th>مسؤول الإسكان</th>
+                    <th>وقت الإسكان</th>
+                    <th style="text-align: center;">التحصيل (COD)</th>
+                </tr>
+            </thead>
+            <tbody>
+    `;
+
+    if (shippedOrders.length === 0) {
+        htmlContent += `<tr><td colspan="6" style="text-align: center; padding: 15px; color: #64748b;">لا يوجد أوردرات مشحونة مدرجة حالياً</td></tr>`;
+    } else {
+        shippedOrders.forEach((o, idx) => {
+            let codDisplay = (!o.cod || o.cod === 'N/A' || o.cod === 0 || String(o.cod) === 'undefined') ? 'N/A' : `${o.cod} ج`;
+            htmlContent += `
+                <tr>
+                    <td style="text-align: center;">${idx + 1}</td>
+                    <td style="font-weight: bold; color:#0f172a;">${o.orderId || '—'}</td>
+                    <td style="font-family: monospace;">${o.trackingNumber || '—'}</td>
+                    <td>${o.scannedBy || '—'}</td>
+                    <td>${o.scanTime || '—'}</td>
+                    <td style="text-align: center; font-weight: bold; color: #be123c;">${codDisplay}</td>
+                </tr>
+            `;
+        });
     }
 
-    // 📄 الصفحة 1: تقرير الجرد والرقابة الداخلي للمستودع (بفرز معلق صريح في ذيل الجدول)
-    let page1 = document.createElement('div'); page1.className = "pdf-container-style";
-    let page1Content = `
-        <div style="width: 100%;">
-            ${createHeaderHTML('تقرير الجرد السنوي والرقابة الداخلي الشامل للمستودع')}
-            <div style="display: grid; grid-template-cols: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0; text-align: center; font-size: 9px;">
-                <div style="background-color: #f8fafc; padding: 8px; border: 1px solid #e2e8f0; border-radius: 6px;"><span>إجمالي طرود الطلبات</span><strong style="display: block; font-size: 13px; margin-top: 2px; color: #1e293b;">${orders.length}</strong></div>
-                <div style="background-color: #ecfdf5; padding: 8px; border: 1px solid #d1fae5; border-radius: 6px;"><span>تم شحنها بنجاح</span><strong style="display: block; font-size: 13px; margin-top: 2px; color: #047857;">${shippedOrders.length}</strong></div>
-                <div style="background-color: #fff1f2; padding: 8px; border: 1px solid #ffe4e6; border-radius: 6px;"><span>إجمالي تحصيل الوردية</span><strong style="display: block; font-size: 13px; margin-top: 2px; color: #be123c;">${totalCod.toLocaleString()} ج</strong></div>
-                <div style="background-color: #faf5ff; padding: 8px; border: 1px solid #f3e8ff; border-radius: 6px;"><span>مرتجعات استُلمت</span><strong style="display: block; font-size: 13px; margin-top: 2px; color: #6b21a8;">${scannedReturns.length}</strong></div>
-            </div>
-            <h3 style="font-size: 11px; font-weight: 900; color: #334155; margin-bottom: 5px;">📋 جرد وتصنيف كافة الأوردرات اليومية</h3>
-            <table class="pdf-table-style">
-                <thead>
-                    <tr>
-                        <th style="text-align: center; width: 35px;">#</th><th>رقم الأوردر</th><th>رقم التتبع</th><th style="text-align: center; width: 80px;">التحصيل</th><th>الملاحظات</th><th style="text-align: center; width: 75px;">الحالة</th>
-                    </tr>
-                </thead>
-                <tbody>
+    htmlContent += `
+            </tbody>
+            <tfoot>
+                <tr style="background-color: #fff1f2; font-weight: bold; color: #9f1239;">
+                    <td colspan="5" style="text-align: left;">إجمالي عهدة الشحنات الموجهة للمندوب:</td>
+                    <td style="text-align: center;">${totalCod.toLocaleString()} ج</td>
+                </tr>
+            </tfoot>
+        </table>
+
+        <h3 style="color: #b45309; font-size: 14px; margin-top: 25px; margin-bottom: 5px;">🔄 المرتجعات المستلمة من الناقل (Returns Table)</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 40px; text-align: center;">#</th>
+                    <th>رقم الأوردر المرتجع</th>
+                    <th>رقم التتبع</th>
+                    <th>مسؤول الاستلام</th>
+                    <th>وقت الاستلام</th>
+                    <th style="text-align: center;">الحالة</th>
+                </tr>
+            </thead>
+            <tbody>
     `;
 
-    // 🔌 ترتيب الأوردرات: الممسوحة (تم الشحن) أولاً، يتبعها الأوردرات قيد الانتظار (معلق) في الآخر 🔌
-    const sortedPdfOrders = [...shippedOrders, ...pendingOrders];
-    
-    sortedPdfOrders.forEach((o, idx) => {
-        let codText = (!o.cod || o.cod === 'N/A' || o.cod === 0 || String(o.cod) === 'undefined') ? 'N/A' : `${o.cod} ج`;
-        let isShipped = o.status === 'Shipped';
-        let rowBgStyle = isShipped ? '' : 'style="background-color: #fffbeb;"'; // تمييز المعلق بلون بيج خفيف جداً اختياري مريح للعين
-        let badgeText = isShipped ? 'تم الشحن' : 'معلق';
-        let colorText = isShipped ? '#047857' : '#d97706';
+    if (scannedReturns.length === 0) {
+        htmlContent += `<tr><td colspan="6" style="text-align: center; padding: 15px; color: #64748b;">لا يوجد مرتجعات مستلمة من المندوب اليوم</td></tr>`;
+    } else {
+        scannedReturns.forEach((r, idx) => {
+            htmlContent += `
+                <tr>
+                    <td style="text-align: center;">${idx + 1}</td>
+                    <td style="font-weight: bold; color: #9a3412;">${r.orderId || '—'}</td>
+                    <td style="font-family: monospace;">${r.trackingNumber || '—'}</td>
+                    <td>${r.scannedBy || '—'}</td>
+                    <td>${r.scanTime || '—'}</td>
+                    <td style="text-align: center; font-weight: bold; color: #6b21a8;">تم الاستلام</td>
+                </tr>
+            `;
+        });
+    }
 
-        page1Content += `<tr ${rowBgStyle}><td style="text-align: center;">${idx + 1}</td><td style="font-weight: bold; color:#0f172a;">${o.orderId}</td><td style="font-family: monospace;">${o.trackingNumber}</td><td style="text-align: center; font-weight: bold; color: #be123c;">${codText}</td><td>${o.notes || '-'}</td><td style="text-align: center; font-weight: bold; color: ${colorText};">${badgeText}</td></tr>`;
-    });
-    page1Content += `</tbody></table>`;
+    htmlContent += `
+            </tbody>
+        </table>
 
-    // جدول المرتجعات الداخلية يتبعها مباشرة ورا بعضها
-    page1Content += `
-            <h3 style="font-size: 11px; font-weight: 900; color: #334155; margin-top: 20px; margin-bottom: 5px;">📋 جرد وتصنيف كافة المرتجعات (جرد داخلي)</h3>
-            <table class="pdf-table-style">
-                <thead>
-                    <tr>
-                        <th style="text-align: center; width: 35px;">#</th><th>رقم المرتجع</th><th>رقم التتبع</th><th>ملاحظة المرتجع</th><th style="text-align: center; width: 110px;">الحالة بالسيستم</th>
-                    </tr>
-                </thead>
-                <tbody>
-    `;
-    if (returnsList.length === 0) { page1Content += `<tr><td colspan="5" style="padding: 10px; text-align: center; color: #64748b;">لا توجد مرتجعات مدرجة في الوردية.</td></tr>`; } 
-    else { returnsList.forEach((r, i) => { page1Content += `<tr><td style="text-align: center;">${i + 1}</td><td style="font-weight: bold; color: #78350f;">${r.orderId}</td><td style="font-family: monospace;">${r.trackingNumber}</td><td>${r.notes || '-'}</td><td style="text-align: center; font-weight: bold; color: #6b21a8;">تم الاستلام بالمخزن</td></tr>`; }); }
-    page1Content += `</tbody></table></div>`;
-    page1.innerHTML = page1Content; renderContainer.appendChild(page1);
-
-    // 📄 الصفحة الثانية: المانيفست الرسمي الموجه للمندوب والتوقيعات
-    let pb_manifest = document.createElement('div'); pb_manifest.className = "html2pdf__page-break"; renderContainer.appendChild(pb_manifest);
-    
-    let page2 = document.createElement('div'); page2.className = "pdf-container-style";
-    let page2Content = `
-        <div style="width: 100%;">
-            ${createHeaderHTML('الجزء الثاني: إيصال تسليم واستلام رسمي مشترك لمندوب الشحن (Manifest)')}
-            <div style="background-color: #f8fafc; padding: 10px; border: 1px solid #e2e8f0; border-radius: 6px; margin-bottom: 10px; font-size: 10.5px; color: #334155; line-height: 1.5;">
-                نقر نحن إدارة شحن ومستودعات <strong style="color: #be123c;">Korean Beautys</strong> بأنه قد تم تسليم المندوب الموضح تفاصيله أدناه طروضاً وأوردرات مغلفة ومغلقة بالكامل عددها الإجمالي 
-                (<span style="font-weight: bold; color: #e11d48;">${shippedOrders.length}</span>) طرداً فقط لا غير، محصلة بإجمالي مبالغ قيمتها 
-                (<strong>${totalCod.toLocaleString()} ج.م</strong>) عهدة الناقل للاعتماد المتبادل.
+        <div class="signatures">
+            <div class="sig-box">
+                <div>مسؤول مستودع كوريان بيوتيز</div>
+                <div style="margin-top: 45px; font-weight: normal; color: #64748b; font-size: 11px;">التوقيع والاعتماد: .......................................</div>
             </div>
-            <div style="display: grid; grid-template-cols: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; padding: 8px; border: 1px solid #e2e8f0; border-radius: 6px; background-color: white; font-size: 9.5px;">
-                <p style="margin: 0;"><strong>المندوب المستلم:</strong> <span>${cName}</span></p>
-                <p style="margin: 0;"><strong>رقم الهوية:</strong> <span>${cId}</span></p>
-                <p style="margin: 0;"><strong>رقم لوحة المركبة:</strong> <span>${cPlate}</span></p>
-            </div>
-
-            <h4 style="font-size: 11px; font-weight: bold; color: #047857; margin-bottom: 5px;">🚚 الطرود المسلمة عهدة للناقل (شُحنت)</h4>
-            <table class="pdf-table-style" style="margin-bottom: 15px;">
-                <thead>
-                    <tr>
-                        <th style="text-align: center; width: 35px;">#</th><th>رقم الأوردر</th><th>رقم التتبع (Tracking)</th><th style="text-align: center; width: 90px;">التحصيل (COD)</th><th>الملاحظات</th>
-                    </tr>
-                </thead>
-                <tbody>
-    `;
-    if (shippedOrders.length === 0) { page2Content += `<tr><td colspan="5" style="padding: 10px; text-align: center; color: #64748b;">لا يوجد طرود مشحونة عهدة للمندوب حالياً.</td></tr>`; } 
-    else { shippedOrders.forEach((o, i) => { let codText = (!o.cod || o.cod === 'N/A' || o.cod === 0) ? 'N/A' : `${o.cod} ج`; page2Content += `<tr><td style="text-align: center;">${i + 1}</td><td style="font-weight: bold; color:#0f172a;">${o.orderId}</td><td style="font-family: monospace;">${o.trackingNumber}</td><td style="text-align: center; font-weight: bold; color: #be123c;">${codText}</td><td>${o.notes || '-'}</td></tr>`; }); }
-    page2Content += `</tbody><tfoot><tr style="background-color: #fff1f2; font-weight: bold; color: #9f1239;"><td colspan="3" style="padding: 6px; text-align: right; border: 1px solid #cbd5e1;">إجمالي عهدة الشحنات الموجهة للمندوب:</td><td style="padding: 6px; text-align: center; background-color: #ffe4e6; border: 1px solid #cbd5e1;">${totalCod.toLocaleString()} ج</td><td style="padding: 6px; text-align: center; background-color: #ffe4e6; border: 1px solid #cbd5e1;">${shippedOrders.length} طرد</td></tr></tfoot></table>`;
-
-    // المرتجعات الرسمية للمندوب متصلة ورا بعضها
-    page2Content += `
-            <div style="background-color: #fffbeb; padding: 10px; border: 1px solid #fde68a; border-radius: 6px; margin: 15px 0 10px 0; font-size: 10.5px; color: #334155;">
-                نقر نحن إدارة مستودع <strong>Korean Beautys</strong> بأنه قد تم استلام عدد (<span class="font-bold text-amber-700">${scannedReturns.length}</span>) من المرتجعات من المندوب الموضح بياناته، وبناءً عليه جرى الاعتماد.
-            </div>
-            <h4 style="font-size: 11px; font-weight: 900; color: #b45309; margin-bottom: 5px;">🔄 مرتجعات (الكرتونات المرتجعة المستلمة من الناقل)</h4>
-            <table class="pdf-table-style" style="margin-bottom: 25px;">
-                <thead>
-                    <tr>
-                        <th style="text-align: center; width: 35px;">#</th><th>رقم الأوردر المرتجع</th><th>رقم التتبع</th><th style="text-align: center; width: 140px;">حالة الاستلام بالسيستم</th><th>ملاحظة المرتجع</th>
-                    </tr>
-                </thead>
-                <tbody>
-    `;
-    if (scannedReturns.length === 0) { page2Content += `<tr><td colspan="5" style="padding: 10px; text-align: center; color: #64748b;">لا توجد مرتجعات مستلمة من المندوب اليوم.</td></tr>`; } 
-    else { scannedReturns.forEach((r, i) => { page2Content += `<tr><td style="text-align: center;">${i + 1}</td><td style="font-weight: bold; color: #9a3412;">${r.orderId}</td><td style="font-family: monospace;">${r.trackingNumber}</td><td style="text-align: center; font-weight: bold; color: #6b21a8;">تم الاستلام بالمخزن</td><td>${r.notes || '-'}</td></tr>`; }); }
-    
-    page2Content += `
-                </tbody>
-            </table>
-            <div class="pdf-block-avoid" style="display: flex; justify-content: space-between; gap: 16px; margin-top: 20px; padding-top: 15px; border-top: 1px solid #e2e8f0;">
-                <div style="width: 48%; text-align: center; padding: 12px; border: 1px dashed #cbd5e1; border-radius: 8px; background-color: #f8fafc;">
-                    <p style="font-weight: bold; color: #1e293b; font-size: 11.5px; margin: 0;">مسؤول مستودع كوريان بيوتيز</p>
-                    <div style="padding-top: 30px; color: #cbd5e1; font-size: 9px;">توقيع واعتماد المسؤول</div>
-                </div>
-                <div style="width: 48%; text-align: center; padding: 12px; border: 1px dashed #cbd5e1; border-radius: 8px; background-color: #f8fafc;">
-                    <p style="font-weight: bold; color: #1e293b; font-size: 11.5px; margin: 0;">مندوب شركة الشحن المستلم</p>
-                    <div style="padding-top: 30px; color: #cbd5e1; font-size: 9px;">توقيع وبصمة المندوب بالاستلام</div>
-                </div>
+            <div class="sig-box">
+                <div>مندوب شركة الشحن المستلم (${courier.name})</div>
+                <div style="margin-top: 45px; font-weight: normal; color: #64748b; font-size: 11px;">توقيع وبصمة المندوب: .......................................</div>
             </div>
         </div>
     `;
-    page2.innerHTML = page2Content; renderContainer.appendChild(page2);
 
-    const element = document.getElementById('pdf-container-render');
-    document.getElementById('pdf-template-wrapper').classList.remove('hidden');
+    if (mode === 'print') {
+        createPrintWindow(htmlContent, `مانيفست تسليم المندوب الرسمي - ${courier.name}`);
+        return;
+    }
+
+    // mode === 'download'
+    const loader = document.createElement('div');
+    loader.className = "fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center text-slate-800 text-lg font-bold";
+    loader.innerHTML = `<div class="bg-white p-6 rounded-2xl text-center shadow-xl"><div class="w-12 h-12 border-4 border-rose-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div><p>جاري استخراج ملف الـ PDF للمانيفست الرسمي...</p></div>`;
+    document.body.appendChild(loader);
+
+    const renderContainer = document.getElementById('pdf-container-render');
+    if (!renderContainer) { loader.remove(); return; }
+    renderContainer.innerHTML = `<div class="pdf-container-style" style="padding: 20px; background: #fff;">${htmlContent}</div>`;
+    
+    const wrapper = document.getElementById('pdf-template-wrapper');
+    if(wrapper) wrapper.classList.remove('hidden');
 
     const opt = { 
-        margin: 0.2, 
-        filename: `Manifest_الشامل_المتسلسل_${cName}.pdf`, 
+        margin: 0.3, 
+        filename: `Manifest_${courier.name}_${dateStr.replace(/\//g, '-')}.pdf`, 
         image: { type: 'jpeg', quality: 0.98 }, 
         html2canvas: { scale: 2, useCORS: true, logging: false }, 
         jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' } 
     };
 
     setTimeout(() => {
-        html2pdf().from(element).set(opt).save().then(() => {
-            document.getElementById('pdf-template-wrapper').classList.add('hidden');
+        html2pdf().from(renderContainer).set(opt).save().then(() => {
+            if(wrapper) wrapper.classList.add('hidden');
             renderContainer.innerHTML = ''; loader.remove();
-            showNotification("✓ تم استخراج المانيفست المتسلسل الشامل بنجاح وبدون تقطيع!");
-        }).catch(() => { document.getElementById('pdf-template-wrapper').classList.add('hidden'); loader.remove(); });
-    }, 1000); 
+            showNotification("✓ تم تحميل PDF مانيفست المندوب بنجاح!");
+        }).catch(() => { if(wrapper) wrapper.classList.add('hidden'); loader.remove(); });
+    }, 800);
+}
+
+// 2. تقرير الإغلاق والجرد الداخلي (Internal Audit Report)
+function generateInternalAuditPDF(mode = 'download') {
+    if (orders.length === 0 && returnsList.length === 0) {
+        alert("لا توجد أي بيانات لطباعتها حالياً.");
+        return;
+    }
+
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('ar-EG', { year: 'numeric', month: 'numeric', day: 'numeric' });
+    const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+
+    const shippedOrders = orders.filter(o => o.status === 'Shipped');
+    const pendingOrders = orders.filter(o => o.status !== 'Shipped');
+    let totalCod = 0;
+    shippedOrders.forEach(o => {
+        let num = parseFloat(o.cod);
+        if (!isNaN(num)) totalCod += num;
+    });
+
+    let htmlContent = `
+        <div class="header">
+            <div>
+                <h1>KOREAN BEAUTYS LOGISTICS</h1>
+                <p>تقرير الإغلاق والجرد الداخلي الشامل للمستودع (Internal Audit & Closing Report)</p>
+            </div>
+            <div style="text-align: left; font-size: 12px; color: #64748b;">
+                <div><strong>التاريخ:</strong> ${dateStr}</div>
+                <div><strong>الوقت:</strong> ${timeStr}</div>
+                <div><strong>المشرف:</strong> ${workerName || '—'}</div>
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; text-align: center;">
+            <div style="background: #f8fafc; padding: 10px; border: 1px solid #e2e8f0; border-radius: 8px;">
+                <div style="font-size: 11px; color: #64748b;">إجمالي الأوردرات</div>
+                <div style="font-size: 16px; font-weight: 900; color: #1e293b; margin-top: 4px;">${orders.length}</div>
+            </div>
+            <div style="background: #ecfdf5; padding: 10px; border: 1px solid #d1fae5; border-radius: 8px;">
+                <div style="font-size: 11px; color: #065f46;">تم شحنها</div>
+                <div style="font-size: 16px; font-weight: 900; color: #047857; margin-top: 4px;">${shippedOrders.length}</div>
+            </div>
+            <div style="background: #fffbeb; padding: 10px; border: 1px solid #fde68a; border-radius: 8px;">
+                <div style="font-size: 11px; color: #92400e;">معلق (لم يشحن)</div>
+                <div style="font-size: 16px; font-weight: 900; color: #d97706; margin-top: 4px;">${pendingOrders.length}</div>
+            </div>
+            <div style="background: #fff1f2; padding: 10px; border: 1px solid #ffe4e6; border-radius: 8px;">
+                <div style="font-size: 11px; color: #9f1239;">إجمالي التحصيل</div>
+                <div style="font-size: 16px; font-weight: 900; color: #be123c; margin-top: 4px;">${totalCod.toLocaleString()} ج</div>
+            </div>
+        </div>
+
+        <h3 style="color: #1e293b; font-size: 14px; margin-bottom: 5px;">📋 جدول الجرد الشامل للأوردرات والمنتجات</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 30px; text-align: center;">#</th>
+                    <th>رقم الأوردر</th>
+                    <th>رقم التتبع</th>
+                    <th>المنتجات (Products)</th>
+                    <th>التحصيل (COD)</th>
+                    <th>الملاحظات</th>
+                    <th>المسؤول</th>
+                    <th>الوقت</th>
+                    <th style="text-align: center;">الحالة</th>
+                </tr>
+            </thead>
+            <tbody>
+    `;
+
+    const allSorted = [...shippedOrders, ...pendingOrders];
+    if (allSorted.length === 0) {
+        htmlContent += `<tr><td colspan="9" style="text-align: center; padding: 15px; color: #64748b;">لا توجد أوردرات مسجلة</td></tr>`;
+    } else {
+        allSorted.forEach((o, idx) => {
+            let codDisplay = (!o.cod || o.cod === 'N/A' || o.cod === 0 || String(o.cod) === 'undefined') ? 'N/A' : `${o.cod} ج`;
+            let isShipped = o.status === 'Shipped';
+            let badgeText = isShipped ? '<span class="badge-shipped">تم الشحن</span>' : '<span class="badge-pending">معلق</span>';
+            let bgStyle = isShipped ? '' : 'style="background-color: #fffbeb;"';
+
+            htmlContent += `
+                <tr ${bgStyle}>
+                    <td style="text-align: center;">${idx + 1}</td>
+                    <td style="font-weight: bold; color:#0f172a;">${o.orderId || '—'}</td>
+                    <td style="font-family: monospace;">${o.trackingNumber || '—'}</td>
+                    <td style="max-width: 160px; word-break: break-word;">${o.products || 'N/A'}</td>
+                    <td style="font-weight: bold; color: #be123c;">${codDisplay}</td>
+                    <td>${o.notes || '—'}</td>
+                    <td>${o.scannedBy || '—'}</td>
+                    <td style="font-family: monospace; font-size: 10px;">${o.scanTime || '—'}</td>
+                    <td style="text-align: center;">${badgeText}</td>
+                </tr>
+            `;
+        });
+    }
+
+    htmlContent += `
+            </tbody>
+        </table>
+
+        <h3 style="color: #6b21a8; font-size: 14px; margin-top: 25px; margin-bottom: 5px;">🔄 تقرير المرتجعات الداخلي</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 30px; text-align: center;">#</th>
+                    <th>رقم الأوردر</th>
+                    <th>رقم التتبع</th>
+                    <th>ملاحظات المرتجع</th>
+                    <th>المسؤول</th>
+                    <th>الوقت</th>
+                    <th style="text-align: center;">الحالة بالسيستم</th>
+                </tr>
+            </thead>
+            <tbody>
+    `;
+
+    if (returnsList.length === 0) {
+        htmlContent += `<tr><td colspan="7" style="text-align: center; padding: 15px; color: #64748b;">لا توجد مرتجعات مسجلة في النظام</td></tr>`;
+    } else {
+        returnsList.forEach((r, idx) => {
+            let isShipped = r.status === 'Shipped';
+            let badgeText = isShipped ? '<span style="color: #6b21a8; font-weight: bold;">تم الاستلام</span>' : '<span style="color: #d97706; font-weight: bold;">لم يستلم</span>';
+            htmlContent += `
+                <tr>
+                    <td style="text-align: center;">${idx + 1}</td>
+                    <td style="font-weight: bold; color: #78350f;">${r.orderId || '—'}</td>
+                    <td style="font-family: monospace;">${r.trackingNumber || '—'}</td>
+                    <td>${r.notes || '—'}</td>
+                    <td>${r.scannedBy || '—'}</td>
+                    <td style="font-family: monospace; font-size: 10px;">${r.scanTime || '—'}</td>
+                    <td style="text-align: center;">${badgeText}</td>
+                </tr>
+            `;
+        });
+    }
+
+    htmlContent += `
+            </tbody>
+        </table>
+
+        <div class="signatures" style="margin-top: 40px;">
+            <div class="sig-box" style="width: 100%;">
+                <div>اعتماد مسؤول الجرد ومراقب المخزون (${workerName || 'المشرف'})</div>
+                <div style="margin-top: 40px; font-weight: normal; color: #64748b; font-size: 11px;">التوقيع والختم الداخلي: .....................................................................................</div>
+            </div>
+        </div>
+    `;
+
+    if (mode === 'print') {
+        createPrintWindow(htmlContent, `تقرير الإغلاق والجرد الداخلي - ${dateStr}`);
+        return;
+    }
+
+    // mode === 'download'
+    const loader = document.createElement('div');
+    loader.className = "fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center text-slate-800 text-lg font-bold";
+    loader.innerHTML = `<div class="bg-white p-6 rounded-2xl text-center shadow-xl"><div class="w-12 h-12 border-4 border-rose-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div><p>جاري استخراج ملف الـ PDF لتقرير الجرد الداخلي...</p></div>`;
+    document.body.appendChild(loader);
+
+    const renderContainer = document.getElementById('pdf-container-render');
+    if (!renderContainer) { loader.remove(); return; }
+    renderContainer.innerHTML = `<div class="pdf-container-style" style="padding: 20px; background: #fff;">${htmlContent}</div>`;
+    
+    const wrapper = document.getElementById('pdf-template-wrapper');
+    if(wrapper) wrapper.classList.remove('hidden');
+
+    const opt = { 
+        margin: 0.3, 
+        filename: `Internal_Audit_Report_${dateStr.replace(/\//g, '-')}.pdf`, 
+        image: { type: 'jpeg', quality: 0.98 }, 
+        html2canvas: { scale: 2, useCORS: true, logging: false }, 
+        jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' } 
+    };
+
+    setTimeout(() => {
+        html2pdf().from(renderContainer).set(opt).save().then(() => {
+            if(wrapper) wrapper.classList.add('hidden');
+            renderContainer.innerHTML = ''; loader.remove();
+            showNotification("✓ تم تحميل PDF تقرير الجرد الداخلي بنجاح!");
+        }).catch(() => { if(wrapper) wrapper.classList.add('hidden'); loader.remove(); });
+    }, 800);
+}
+
+// 3. تصدير الإكسيل المخصص (Filtered Excel Export)
+function exportFilteredExcel() {
+    try {
+        const select = document.getElementById('excel-filter-type');
+        const filterVal = select ? select.value : 'all';
+        
+        let dataToExport = [];
+        let sheetTitle = 'كشوفات الأوردرات';
+
+        if (filterVal === 'returns') {
+            sheetTitle = 'المرتجعات';
+            if (returnsList.length === 0) { alert("لا توجد مرتجعات لتصديرها."); return; }
+            dataToExport = returnsList.map((r, idx) => ({
+                "م": idx + 1,
+                "رقم الأوردر": r.orderId || '',
+                "رقم التتبع": r.trackingNumber || '',
+                "الملاحظات": r.notes || '',
+                "الحالة بالسيستم": r.status === 'Shipped' ? 'تم الاستلام' : 'لم يستلم',
+                "المسؤول": r.scannedBy || '',
+                "وقت الاستلام": r.scanTime || ''
+            }));
+        } else {
+            let list = [...orders];
+            if (filterVal === 'shipped') {
+                list = list.filter(o => o.status === 'Shipped');
+                sheetTitle = 'الأوردرات المشحونة';
+            } else if (filterVal === 'pending') {
+                list = list.filter(o => o.status !== 'Shipped');
+                sheetTitle = 'الأوردرات المعلقة';
+            }
+            if (list.length === 0) { alert("لا توجد بيانات مطابقة للفلتر المختار."); return; }
+
+            dataToExport = list.map((o, idx) => ({
+                "م": idx + 1,
+                "رقم الأوردر": o.orderId || '',
+                "رقم التتبع": o.trackingNumber || '',
+                "التحصيل (COD)": o.cod || 'N/A',
+                "المنتجات (Products)": o.products || 'N/A',
+                "الملاحظات": o.notes || '',
+                "الحالة": o.status === 'Shipped' ? 'تم الشحن' : 'معلق',
+                "علامة LEO": o.isLeo ? 'نشط' : 'عادي',
+                "المسؤول": o.scannedBy || '',
+                "وقت الإسكان": o.scanTime || ''
+            }));
+        }
+
+        const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, sheetTitle);
+        
+        const now = new Date();
+        const dateStr = now.toLocaleDateString('en-GB').replace(/\//g, '-');
+        const filename = `KBs_${filterVal}_${dateStr}.xlsx`;
+        
+        XLSX.writeFile(workbook, filename);
+        showNotification(`✓ تم تصدير شيت الإكسيل (${filename}) بنجاح!`);
+    } catch (err) {
+        console.error("Excel export error:", err);
+        alert("حدث خطأ أثناء تصدير شيت الإكسيل.");
+    }
+}
+
+// للتوافق القديم
+function generatePDFReport() {
+    generateCourierManifestPDF('download');
 }
