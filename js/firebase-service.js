@@ -149,26 +149,47 @@ async function handleFileSelect(event) {
         try {
             const data = new Uint8Array(e.target.result); const workbook = XLSX.read(data, {type: 'array'});
             const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {header: 1});
-            let hIdx = rows.findIndex(r => r && r.filter(c => c).length >= 2); const mapping = findColumns(rows[hIdx]); const parsed = {};
+            let hIdx = rows.findIndex(r => r && r.filter(c => c).length >= 2); 
+            const headers = rows[hIdx] || [];
+            const mapping = findColumns(headers); 
+            const { orderIdColIdx, trackingColIdx, codColIdx, productsColIdx } = mapping;
+            const parsed = {};
+
             for (let i = hIdx + 1; i < rows.length; i++) {
                 const row = rows[i];
-                if (row && row[mapping.orderIdColIdx] && row[mapping.trackingColIdx]) {
-                    const orderId = String(row[mapping.orderIdColIdx]).trim(); const trackingNumber = String(row[mapping.trackingColIdx]).trim();
-                    let codRaw = row[mapping.codColIdx], codClean = 'N/A';
-                    if(codRaw !== undefined && codRaw !== null) {
-                        let str = String(codRaw).toLowerCase().trim();
-                        if(str !== 'n/a' && str !== 'na' && str !== 'مدفوع' && str !== '' && str !== 'undefined') { let parsedNum = parseFloat(str.replace(/[^0-9.]/g, '')); if(!isNaN(parsedNum)) codClean = parsedNum; }
-                    }
+                if (!row) continue;
+
+                if (Array.isArray(row)) {
+                    headers.forEach((h, colIndex) => {
+                        if (h && typeof h === 'string') {
+                            const key = h.trim();
+                            row[key] = row[colIndex];
+                            row[key.toLowerCase()] = row[colIndex];
+                        }
+                    });
+                }
+
+                const orderIdRaw = row['Business Reference Number'] || row['business reference number'] || row[orderIdColIdx] || '';
+                const orderId = String(orderIdRaw).trim();
+
+                const trackingRaw = row['Tracking Number'] || row['tracking number'] || row['Waybill'] || row['waybill'] || row[trackingColIdx] || '';
+                const trackingNumber = String(trackingRaw).trim();
+
+                if (orderId && trackingNumber && orderId !== 'undefined' && trackingNumber !== 'undefined') {
+                    const rawCod = row['Cod Amount'] || row['cod amount'] || row[codColIdx];
+                    const cod = (rawCod !== undefined && rawCod !== null && rawCod !== '' && !isNaN(rawCod)) ? Number(rawCod) : 0;
+
                     let productsClean = 'N/A';
                     let parsedProds = [];
-                    if (mapping.productsColIdx !== -1 && row[mapping.productsColIdx] !== undefined && row[mapping.productsColIdx] !== null) {
-                        productsClean = String(row[mapping.productsColIdx]).trim() || 'N/A';
+                    const rawProd = row['Description'] || row['description'] || row['Products'] || row['products'] || (productsColIdx !== -1 ? row[productsColIdx] : undefined);
+                    if (rawProd !== undefined && rawProd !== null && String(rawProd).trim() !== '') {
+                        productsClean = String(rawProd).trim();
                         parsedProds = parseDescriptionToProducts(productsClean);
                     }
-                    parsed[trackingNumber] = { orderId, trackingNumber, cod: codClean, products: productsClean, parsedProducts: parsedProds, notes: "", status: 'Pending', scanTime: null, scannedBy: null, isLeo: false };
+                    parsed[trackingNumber] = { orderId, trackingNumber, cod, products: productsClean, parsedProducts: parsedProds, notes: "", status: 'Pending', scanTime: null, scannedBy: null, isLeo: false };
                 }
             }
-            if (database) database.ref(`artifacts/${appId}/orders`).update(parsed);
+            if (database && Object.keys(parsed).length > 0) database.ref(`artifacts/${appId}/orders`).update(parsed);
             showNotification("تم رفع شيت الأوردرات بنجاح!");
         } catch (err) {
             console.error("Error parsing orders file:", err);
@@ -184,18 +205,19 @@ async function handleReturnsFileSelect(event) {
             const data = new Uint8Array(e.target.result); const workbook = XLSX.read(data, {type: 'array'});
             const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {header: 1});
             let hIdx = rows.findIndex(r => r && r.filter(c => c).length >= 2);
-            let orderIdColIdx = rows[hIdx].findIndex(h => ['order_id', 'order id', 'رقم الأوردر', 'رقم الاوردر', 'رقم الطلب'].includes(String(h).trim().toLowerCase()));
-            let trackingColIdx = rows[hIdx].findIndex(h => ['tracking_number', 'tracking number', 'waybill', 'بوليصة الشحن', 'رقم التتبع', 'تتبع'].includes(String(h).trim().toLowerCase()));
+            let orderIdColIdx = rows[hIdx].findIndex(h => h && ['business reference number', 'order_id', 'order id', 'رقم الأوردر', 'رقم الاوردر', 'رقم الطلب'].includes(String(h).trim().toLowerCase()));
+            let trackingColIdx = rows[hIdx].findIndex(h => h && ['tracking_number', 'tracking number', 'waybill', 'بوليصة الشحن', 'رقم التتبع', 'تتبع'].includes(String(h).trim().toLowerCase()));
             if(orderIdColIdx === -1) orderIdColIdx = 0; if(trackingColIdx === -1) trackingColIdx = 1;
             const parsedReturns = {};
             for (let i = hIdx + 1; i < rows.length; i++) {
                 const row = rows[i];
-                if (row && row[orderIdColIdx] && row[trackingColIdx]) {
-                    const orderId = String(row[orderIdColIdx]).trim(); const trackingNumber = String(row[trackingColIdx]).trim();
+                if (row && (row[orderIdColIdx] || row[0]) && (row[trackingColIdx] || row[1])) {
+                    const orderId = String(row[orderIdColIdx] || row[0]).trim(); 
+                    const trackingNumber = String(row[trackingColIdx] || row[1]).trim();
                     parsedReturns[trackingNumber] = { orderId, trackingNumber, notes: "", status: 'Pending', scanTime: null, scannedBy: null };
                 }
             }
-            if (database) database.ref(`artifacts/${appId}/returns`).update(parsedReturns);
+            if (database && Object.keys(parsedReturns).length > 0) database.ref(`artifacts/${appId}/returns`).update(parsedReturns);
             showNotification("✓ تم رفع شيت المرتجعات بنجاح!"); document.getElementById('csv-file-returns').value = "";
         } catch (err) {
             console.error("Error parsing returns file:", err);
@@ -204,11 +226,41 @@ async function handleReturnsFileSelect(event) {
 }
 
 function findColumns(headers) {
-    let orderIdColIdx = headers.findIndex(h => ['order_id', 'order id', 'رقم الأوردر', 'رقم الاوردر', 'رقم الطلب', 'id'].includes(String(h).trim().toLowerCase()));
-    let trackingColIdx = headers.findIndex(h => ['tracking_number', 'tracking number', 'waybill', 'بوليصة الشحن', 'رقم التتبع', 'تتبع'].includes(String(h).trim().toLowerCase()));
-    let codColIdx = headers.findIndex(h => ['cod', 'cash', 'التحصيل', 'المبلغ', 'سعر', 'قيمة', 'amount'].includes(String(h).trim().toLowerCase()));
-    let productsColIdx = headers.findIndex(h => ['products', 'items', 'product', 'item', 'description', 'desc', 'المنتجات', 'المنتج', 'الأصناف', 'الصنف', 'الوصف', 'وصف'].includes(String(h).trim().toLowerCase()));
-    if (orderIdColIdx === -1) orderIdColIdx = 0; if (trackingColIdx === -1) trackingColIdx = 1; if (codColIdx === -1) codColIdx = 2;
+    if (!Array.isArray(headers)) headers = [];
+    
+    // Strict Priority: Business Reference Number
+    let orderIdColIdx = headers.findIndex(h => h && String(h).trim().toLowerCase() === 'business reference number');
+    if (orderIdColIdx === -1) {
+        orderIdColIdx = headers.findIndex(h => {
+            if (!h) return false;
+            const str = String(h).trim().toLowerCase();
+            if (str.includes('date') || str.includes('time') || str.includes('tracking') || str.includes('at')) return false;
+            return ['order_id', 'order id', 'رقم الأوردر', 'رقم الاوردر', 'رقم الطلب', 'id'].includes(str);
+        });
+    }
+
+    let trackingColIdx = headers.findIndex(h => {
+        if (!h) return false;
+        const str = String(h).trim().toLowerCase();
+        return ['tracking_number', 'tracking number', 'waybill', 'بوليصة الشحن', 'رقم التتبع', 'تتبع', 'tracking'].includes(str);
+    });
+
+    // Strict Priority: Cod Amount. Absolute Rule: Never read timestamp/date columns under any circumstances.
+    let codColIdx = headers.findIndex(h => h && String(h).trim().toLowerCase() === 'cod amount');
+    if (codColIdx === -1) {
+        codColIdx = headers.findIndex(h => {
+            if (!h) return false;
+            const str = String(h).trim().toLowerCase();
+            if (str.includes('date') || str.includes('at') || str.includes('time') || str.includes('تاريخ') || str.includes('وقت') || str.includes('delivery')) return false;
+            return ['cod', 'cash', 'التحصيل', 'المبلغ', 'سعر', 'قيمة', 'amount'].includes(str);
+        });
+    }
+
+    let productsColIdx = headers.findIndex(h => h && ['products', 'items', 'product', 'item', 'description', 'desc', 'المنتجات', 'المنتج', 'الأصناف', 'الصنف', 'الوصف', 'وصف'].includes(String(h).trim().toLowerCase()));
+    
+    if (orderIdColIdx === -1) orderIdColIdx = 0; 
+    if (trackingColIdx === -1) trackingColIdx = 1; 
+    if (codColIdx === -1) codColIdx = 2;
     return { orderIdColIdx, trackingColIdx, codColIdx, productsColIdx };
 }
 
