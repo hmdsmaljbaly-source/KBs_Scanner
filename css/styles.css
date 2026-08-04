@@ -7,9 +7,9 @@ body { font-family: 'Tajawal', sans-serif; background-color: #f8fafc; }
 .note-save-btn:hover { background: #059669; }
 
 /* تنسيقات الـ PDF المتسلسلة والمفتوحة */
-.pdf-container-style { width: 794px; background: white; color: #1e293b; padding: 35px; direction: rtl; text-align: right; box-sizing: border-box; }
-.pdf-table-style { width: 100%; border-collapse: collapse; font-size: 9px; margin-top: 10px; }
-.pdf-table-style th, .pdf-table-style td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: right; }
+.pdf-container-style { width: 794px; background: white; color: #1e293b; padding: 25px; direction: rtl; text-align: right; box-sizing: border-box; line-height: 1.2; font-size: 11px; }
+.pdf-table-style { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 10px; line-height: 1.2; }
+.pdf-table-style th, .pdf-table-style td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: right; }
 .pdf-table-style th { background-color: #f8fafc; font-weight: bold; color: #334155; }
 
 /* منع قطع الصفوف أو الجداول من المنتصف بشكل عشوائي */

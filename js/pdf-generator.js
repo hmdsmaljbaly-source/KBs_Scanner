@@ -22,21 +22,25 @@ function createPrintWindow(htmlContent, title) {
                 <meta charset="UTF-8">
                 <title>${title}</title>
                 <style>
-                    body { font-family: 'Tajawal', Arial, sans-serif; padding: 20px; color: #1e293b; background: #fff; line-height: 1.5; }
-                    table { width: 100%; border-collapse: collapse; margin-top: 15px; margin-bottom: 15px; font-size: 11px; }
-                    th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: right; }
+                    body { font-family: 'Tajawal', Arial, sans-serif; padding: 20px; color: #1e293b; background: #fff; line-height: 1.2; font-size: 11px; }
+                    table { width: 100%; border-collapse: collapse; margin-top: 10px; margin-bottom: 10px; font-size: 11px; }
+                    th, td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: right; line-height: 1.2; }
                     th { background-color: #f8fafc; font-weight: bold; color: #334155; }
                     tr:nth-child(even) { background-color: #f8fafc; }
-                    .header { border-bottom: 2px solid #be123c; padding-bottom: 15px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
-                    .header h1 { font-size: 20px; margin: 0; color: #1e293b; font-weight: 900; }
-                    .header p { margin: 3px 0 0 0; color: #64748b; font-size: 12px; }
-                    .info-box { background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 8px; margin-bottom: 15px; display: flex; justify-content: space-between; font-size: 12px; }
-                    .signatures { display: flex; justify-content: space-between; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e2e8f0; page-break-inside: avoid; }
-                    .sig-box { width: 45%; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 15px; text-align: center; background-color: #f8fafc; font-size: 12px; font-weight: bold; }
+                    tr { page-break-inside: avoid; }
+                    .header { border-bottom: 2px solid #be123c; padding-bottom: 12px; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; }
+                    .header h1 { font-size: 18px; margin: 0; color: #1e293b; font-weight: 900; }
+                    .header p { margin: 2px 0 0 0; color: #64748b; font-size: 11px; }
+                    .info-box { background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; border-radius: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; font-size: 11px; }
+                    .signatures { display: flex; justify-content: space-between; margin-top: 20px; padding-top: 15px; border-top: 1px solid #e2e8f0; page-break-inside: avoid; }
+                    .sig-box { width: 45%; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 12px; text-align: center; background-color: #f8fafc; font-size: 11px; font-weight: bold; }
                     .badge-shipped { color: #047857; font-weight: bold; }
                     .badge-pending { color: #d97706; font-weight: bold; }
                     @media print {
-                        body { padding: 0; }
+                        body { padding: 0; line-height: 1.2; font-size: 11px; }
+                        table { font-size: 11px; margin-top: 8px; margin-bottom: 8px; }
+                        th, td { padding: 4px 6px !important; line-height: 1.2 !important; }
+                        tr { page-break-inside: avoid !important; }
                         button { display: none; }
                         .no-print { display: none; }
                     }
@@ -138,13 +142,11 @@ function generateCourierManifestPDF(mode = 'download') {
     }
 
     htmlContent += `
-            </tbody>
-            <tfoot>
-                <tr style="background-color: #fff1f2; font-weight: bold; color: #9f1239;">
-                    <td colspan="5" style="text-align: left;">إجمالي عهدة الشحنات الموجهة للمندوب:</td>
-                    <td style="text-align: center;">${totalCod.toLocaleString()} ج</td>
+                <tr style="background-color: #fff1f2; font-weight: bold; color: #9f1239; page-break-inside: avoid;">
+                    <td colspan="5" style="text-align: left; padding: 6px 10px;">إجمالي عهدة الشحنات الموجهة للمندوب:</td>
+                    <td style="text-align: center; padding: 6px 10px;">${totalCod.toLocaleString()} ج</td>
                 </tr>
-            </tfoot>
+            </tbody>
         </table>
 
         <h3 style="color: #b45309; font-size: 14px; margin-top: 25px; margin-bottom: 5px;">🔄 المرتجعات المستلمة من الناقل (Returns Table)</h3>
