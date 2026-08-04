@@ -12,6 +12,8 @@ let returnsScannerActive = false;
 let lastScannedBarcode = "";
 let lastScanTime = 0;
 let activeAudioTrackers = [];
+if (typeof window !== 'undefined') window.activeAudioTrackers = activeAudioTrackers;
+
 
 // ================= حظر مفاتيح المطورين ومنع حقن F12 (Block F12 & DevTools Shortcuts Globally) =================
 function checkAndBlockDevTools(e) {
