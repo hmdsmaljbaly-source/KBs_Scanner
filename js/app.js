@@ -450,4 +450,36 @@ function getFormattedTimestamp() {
     return `${hours}:${minutes}:${seconds}`;
 }
 
+// ================= حظر مفاتيح المطورين ومنع حقن F12 (Block F12 & DevTools Shortcuts Globally) =================
+function interceptDevToolsGlobal(e) {
+    try {
+        if (!e) return true;
+        const key = e.key ? String(e.key).toUpperCase() : "";
+        const keyCode = e.keyCode || e.which;
+        
+        const isF12 = (key === "F12" || keyCode === 123);
+        const isF11 = (key === "F11" || keyCode === 122);
+        const isCtrlShiftI = e.ctrlKey && e.shiftKey && (key === "I" || keyCode === 73);
+        const isCtrlShiftJ = e.ctrlKey && e.shiftKey && (key === "J" || keyCode === 74);
+        const isCtrlU = e.ctrlKey && !e.shiftKey && (key === "U" || keyCode === 85);
+
+        if (isF12 || isF11 || isCtrlShiftI || isCtrlShiftJ || isCtrlU) {
+            const target = e.target || (typeof document !== 'undefined' ? document.activeElement : null);
+            const isEditable = target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
+            if (isF12 && !isEditable) {
+                e.preventDefault();
+                e.stopPropagation();
+                return false;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            return false;
+        }
+        return true;
+    } catch (err) { return true; }
+}
+if (typeof window !== 'undefined') window.addEventListener('keydown', interceptDevToolsGlobal, true);
+if (typeof document !== 'undefined') document.addEventListener('keydown', interceptDevToolsGlobal, true);
+
 window.addEventListener('DOMContentLoaded', () => { initApp(); });
+
