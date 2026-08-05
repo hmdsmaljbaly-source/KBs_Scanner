@@ -28,9 +28,9 @@ function createPrintWindow(htmlContent, title) {
                     th { background-color: #f1f5f9 !important; font-weight: bold !important; border-bottom: 2px solid #0f172a !important; color: #000000 !important; }
                     tr:nth-child(even) { background-color: #f8fafc; }
                     tr { page-break-inside: avoid !important; }
-                    .header { border-bottom: 2px solid #0f172a !important; padding-bottom: 12px; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; color: #000000 !important; }
-                    .header h1 { font-size: 18px !important; margin: 0; color: #000000 !important; font-weight: 900 !important; }
-                    .header p { margin: 2px 0 0 0; color: #1e293b !important; font-size: 12px !important; font-weight: bold !important; }
+                    .header { border-bottom: 2px solid #0f172a !important; padding: 10px 0 !important; margin: 0 0 15px 0 !important; display: flex !important; justify-content: space-between !important; align-items: flex-start !important; flex-wrap: wrap !important; width: 100% !important; box-sizing: border-box !important; color: #000000 !important; }
+                    .header h1 { font-size: 20px !important; margin: 0 0 4px 0 !important; color: #000000 !important; font-weight: 900 !important; }
+                    .header p { margin: 0 !important; color: #334155 !important; font-size: 14px !important; font-weight: bold !important; }
                     .info-box { background-color: #f8fafc !important; border: 1.5px solid #1e293b !important; padding: 10px 14px !important; border-radius: 6px; margin-bottom: 15px; display: flex; justify-content: space-between; font-size: 12px !important; font-weight: bold !important; color: #000000 !important; }
                     .signatures { display: flex; justify-content: space-between; margin-top: 25px; padding-top: 15px; border-top: 2px solid #1e293b !important; page-break-inside: avoid !important; }
                     .sig-box { width: 45%; border: 1.5px dashed #1e293b !important; border-radius: 6px; padding: 12px; text-align: center; background-color: #f8fafc !important; font-size: 11px !important; font-weight: bold !important; color: #000000 !important; }
@@ -38,12 +38,12 @@ function createPrintWindow(htmlContent, title) {
                     .badge-pending { color: #000000 !important; font-weight: 900 !important; }
                     @media print {
                         * { color: #000000 !important; }
-                        body { padding: 0 !important; color: #000000 !important; background: #fff !important; font-size: 11px !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
+                        body { padding: 10px !important; color: #000000 !important; background: #fff !important; font-size: 11px !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
                         table { border-collapse: collapse !important; width: 100% !important; margin-top: 15px !important; margin-bottom: 15px !important; font-size: 11px !important; }
                         th, td { border: 1px solid #1e293b !important; padding: 6px 8px !important; text-align: center !important; color: #000000 !important; font-size: 11px !important; }
                         th { background-color: #f1f5f9 !important; font-weight: bold !important; border-bottom: 2px solid #0f172a !important; color: #000000 !important; }
                         tr { page-break-inside: avoid !important; }
-                        .header { border-bottom: 2px solid #0f172a !important; color: #000000 !important; }
+                        .header { border-bottom: 2px solid #0f172a !important; margin: 0 0 15px 0 !important; padding: 10px 0 !important; display: flex !important; justify-content: space-between !important; align-items: flex-start !important; width: 100% !important; box-sizing: border-box !important; color: #000000 !important; }
                         .info-box { background-color: #f8fafc !important; border: 1.5px solid #1e293b !important; color: #000000 !important; }
                         .sig-box { border: 1.5px dashed #1e293b !important; color: #000000 !important; }
                         button, .no-print { display: none !important; }
@@ -68,6 +68,14 @@ function createPrintWindow(htmlContent, title) {
     }
 }
 
+// دوالة المساعدة لحساب إجمالي التحصيل
+function calculateTotalCOD(shippedOrders) {
+    return shippedOrders.reduce((sum, order) => {
+        const codVal = parseFloat(order.cod);
+        return sum + (!isNaN(codVal) && isFinite(codVal) ? codVal : 0);
+    }, 0);
+}
+
 // 1. تقرير المانيفست الرسمي (Courier Manifest)
 function generateCourierManifestPDF(mode = 'download') {
     if (orders.length === 0 && returnsList.length === 0) {
@@ -76,33 +84,35 @@ function generateCourierManifestPDF(mode = 'download') {
     }
 
     const now = new Date();
-    const dateStr = now.toLocaleDateString('ar-EG', { year: 'numeric', month: 'numeric', day: 'numeric' });
-    const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const dateStr = `${year}-${month}-${day}`;
+    const hours = String(now.getHours()).padStart(2, '0');
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+    const timeStr = `${hours}:${minutes}`;
     const courier = getCourierDetails();
 
     const shippedOrders = orders.filter(o => o.status === 'Shipped');
     const scannedReturns = returnsList.filter(r => r.status === 'Shipped');
     
-    let totalCod = 0;
-    shippedOrders.forEach(o => {
-        let num = parseFloat(o.cod);
-        if (!isNaN(num)) totalCod += num;
-    });
+    const totalCOD = calculateTotalCOD(shippedOrders);
+    const formattedTotalCOD = totalCOD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م';
 
     let htmlContent = `
-        <div class="header">
-            <div>
-                <h1>KOREAN BEAUTYS LOGISTICS</h1>
-                <p>مانيفست تسليم المندوب الرسمي (Official Courier Manifest)</p>
+        <div class="header" style="margin: 0; padding: 10px 0; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; width: 100%; box-sizing: border-box; border-bottom: 2px solid #0f172a;">
+            <div style="text-align: right; flex: 1; min-width: 250px;">
+                <h1 style="font-size: 20px; font-weight: 900; margin: 0 0 4px 0; color: #000000;">مانفيست تسليم المندوب الرسمي</h1>
+                <p style="margin: 0; font-size: 14px; font-weight: bold; color: #334155;">Korean Beautys</p>
             </div>
-            <div style="text-align: left; font-size: 12px; color: #64748b;">
+            <div style="text-align: left; font-size: 12px; line-height: 1.6; color: #000000; flex-shrink: 0; padding-left: 15px;">
                 <div><strong>التاريخ:</strong> ${dateStr}</div>
                 <div><strong>الوقت:</strong> ${timeStr}</div>
             </div>
         </div>
 
         <div style="background-color: #fff1f2; border: 1px solid #ffe4e6; padding: 12px; border-radius: 8px; margin-bottom: 15px; font-size: 13px; color: #881337; line-height: 1.6;">
-            نقر نحن إدارة مستودعات <strong>Korean Beautys</strong> بأنه قد تم تسليم المندوب الموضح تفاصيله أدناه طرداً مغلفة بالكامل عددها الإجمالي (<strong>${shippedOrders.length} طرد</strong>)، محصلة بإجمالي مبالغ قيمتها (<strong>${totalCod.toLocaleString()} ج.م</strong>) عهدة الناقل للاعتماد المتبادل.
+            نقر نحن إدارة مستودعات <strong>Korean Beautys</strong> بأنه قد تم تسليم المندوب الموضح تفاصيله أدناه طرداً مغلفة بالكامل عددها الإجمالي (<strong>${shippedOrders.length} طرد</strong>)، محصلة بإجمالي مبالغ قيمتها (<strong>${formattedTotalCOD}</strong>) عهدة الناقل للاعتماد المتبادل.
         </div>
 
         <div class="info-box">
@@ -131,7 +141,13 @@ function generateCourierManifestPDF(mode = 'download') {
         htmlContent += `<tr><td colspan="6" style="text-align: center; padding: 15px; color: #64748b;">لا يوجد أوردرات مشحونة مدرجة حالياً</td></tr>`;
     } else {
         shippedOrders.forEach((o, idx) => {
-            let codDisplay = (!o.cod || o.cod === 'N/A' || o.cod === 0 || String(o.cod) === 'undefined') ? 'N/A' : `${o.cod} ج`;
+            let codDisplay;
+            const parsedCod = parseFloat(o.cod);
+            if (isNaN(parsedCod) || !isFinite(parsedCod) || parsedCod === 0 || o.cod === 'N/A' || String(o.cod) === 'undefined') {
+                codDisplay = 'N/A';
+            } else {
+                codDisplay = parsedCod.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م';
+            }
             htmlContent += `
                 <tr>
                     <td style="text-align: center;">${idx + 1}</td>
@@ -148,7 +164,7 @@ function generateCourierManifestPDF(mode = 'download') {
     htmlContent += `
                 <tr style="background-color: #fff1f2; font-weight: bold; color: #9f1239; page-break-inside: avoid;">
                     <td colspan="5" style="text-align: left; padding: 6px 10px;">إجمالي عهدة الشحنات الموجهة للمندوب:</td>
-                    <td style="text-align: center; padding: 6px 10px;">${totalCod.toLocaleString()} ج</td>
+                    <td style="text-align: center; padding: 6px 10px;">${formattedTotalCOD}</td>
                 </tr>
             </tbody>
         </table>
@@ -244,24 +260,26 @@ function generateInternalAuditPDF(mode = 'download') {
     }
 
     const now = new Date();
-    const dateStr = now.toLocaleDateString('ar-EG', { year: 'numeric', month: 'numeric', day: 'numeric' });
-    const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const dateStr = `${year}-${month}-${day}`;
+    const hours = String(now.getHours()).padStart(2, '0');
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+    const timeStr = `${hours}:${minutes}`;
 
     const shippedOrders = orders.filter(o => o.status === 'Shipped');
     const pendingOrders = orders.filter(o => o.status !== 'Shipped');
-    let totalCod = 0;
-    shippedOrders.forEach(o => {
-        let num = parseFloat(o.cod);
-        if (!isNaN(num)) totalCod += num;
-    });
+    const totalCOD = calculateTotalCOD(shippedOrders);
+    const formattedTotalCOD = totalCOD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م';
 
     let htmlContent = `
-        <div class="header">
-            <div>
-                <h1>KOREAN BEAUTYS LOGISTICS</h1>
-                <p>تقرير الإغلاق والجرد الداخلي الشامل للمستودع (Internal Audit & Closing Report)</p>
+        <div class="header" style="margin: 0; padding: 10px 0; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; width: 100%; box-sizing: border-box; border-bottom: 2px solid #0f172a;">
+            <div style="text-align: right; flex: 1; min-width: 250px;">
+                <h1 style="font-size: 20px; font-weight: 900; margin: 0 0 4px 0; color: #000000;">تقرير الإغلاق والجرد الداخلي الشامل للمستودع</h1>
+                <p style="margin: 0; font-size: 14px; font-weight: bold; color: #334155;">Korean Beautys Logistics</p>
             </div>
-            <div style="text-align: left; font-size: 12px; color: #64748b;">
+            <div style="text-align: left; font-size: 12px; line-height: 1.6; color: #000000; flex-shrink: 0; padding-left: 15px;">
                 <div><strong>التاريخ:</strong> ${dateStr}</div>
                 <div><strong>الوقت:</strong> ${timeStr}</div>
                 <div><strong>المشرف:</strong> ${workerName || '—'}</div>
@@ -283,7 +301,7 @@ function generateInternalAuditPDF(mode = 'download') {
             </div>
             <div style="background: #fff1f2; padding: 10px; border: 1px solid #ffe4e6; border-radius: 8px;">
                 <div style="font-size: 11px; color: #9f1239;">إجمالي التحصيل</div>
-                <div style="font-size: 16px; font-weight: 900; color: #be123c; margin-top: 4px;">${totalCod.toLocaleString()} ج</div>
+                <div style="font-size: 16px; font-weight: 900; color: #be123c; margin-top: 4px;">${formattedTotalCOD}</div>
             </div>
         </div>
 
@@ -310,7 +328,13 @@ function generateInternalAuditPDF(mode = 'download') {
         htmlContent += `<tr><td colspan="9" style="text-align: center; padding: 15px; color: #64748b;">لا توجد أوردرات مسجلة</td></tr>`;
     } else {
         allSorted.forEach((o, idx) => {
-            let codDisplay = (!o.cod || o.cod === 'N/A' || o.cod === 0 || String(o.cod) === 'undefined') ? 'N/A' : `${o.cod} ج`;
+            let codDisplay;
+            const parsedCod = parseFloat(o.cod);
+            if (isNaN(parsedCod) || !isFinite(parsedCod) || parsedCod === 0 || o.cod === 'N/A' || String(o.cod) === 'undefined') {
+                codDisplay = 'N/A';
+            } else {
+                codDisplay = parsedCod.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م';
+            }
             let isShipped = o.status === 'Shipped';
             let badgeText = isShipped ? '<span class="badge-shipped">تم الشحن</span>' : '<span class="badge-pending">معلق</span>';
             let bgStyle = isShipped ? '' : 'style="background-color: #fffbeb;"';
