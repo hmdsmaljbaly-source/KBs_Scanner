@@ -22,27 +22,31 @@ function createPrintWindow(htmlContent, title) {
                 <meta charset="UTF-8">
                 <title>${title}</title>
                 <style>
-                    body { font-family: 'Tajawal', Arial, sans-serif; padding: 20px; color: #1e293b; background: #fff; line-height: 1.2; font-size: 11px; }
-                    table { width: 100%; border-collapse: collapse; margin-top: 10px; margin-bottom: 10px; font-size: 11px; }
-                    th, td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: right; line-height: 1.2; }
-                    th { background-color: #f8fafc; font-weight: bold; color: #334155; }
+                    body { font-family: 'Tajawal', Arial, sans-serif; padding: 20px; color: #000000 !important; background: #fff; line-height: 1.3; font-size: 11px !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
+                    table { border-collapse: collapse !important; width: 100% !important; margin-top: 15px; margin-bottom: 15px; font-size: 11px !important; }
+                    th, td { border: 1px solid #1e293b !important; padding: 6px 8px !important; text-align: center !important; color: #000000 !important; font-size: 11px !important; line-height: 1.3 !important; }
+                    th { background-color: #f1f5f9 !important; font-weight: bold !important; border-bottom: 2px solid #0f172a !important; color: #000000 !important; }
                     tr:nth-child(even) { background-color: #f8fafc; }
-                    tr { page-break-inside: avoid; }
-                    .header { border-bottom: 2px solid #be123c; padding-bottom: 12px; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; }
-                    .header h1 { font-size: 18px; margin: 0; color: #1e293b; font-weight: 900; }
-                    .header p { margin: 2px 0 0 0; color: #64748b; font-size: 11px; }
-                    .info-box { background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; border-radius: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; font-size: 11px; }
-                    .signatures { display: flex; justify-content: space-between; margin-top: 20px; padding-top: 15px; border-top: 1px solid #e2e8f0; page-break-inside: avoid; }
-                    .sig-box { width: 45%; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 12px; text-align: center; background-color: #f8fafc; font-size: 11px; font-weight: bold; }
-                    .badge-shipped { color: #047857; font-weight: bold; }
-                    .badge-pending { color: #d97706; font-weight: bold; }
+                    tr { page-break-inside: avoid !important; }
+                    .header { border-bottom: 2px solid #0f172a !important; padding-bottom: 12px; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; color: #000000 !important; }
+                    .header h1 { font-size: 18px !important; margin: 0; color: #000000 !important; font-weight: 900 !important; }
+                    .header p { margin: 2px 0 0 0; color: #1e293b !important; font-size: 12px !important; font-weight: bold !important; }
+                    .info-box { background-color: #f8fafc !important; border: 1.5px solid #1e293b !important; padding: 10px 14px !important; border-radius: 6px; margin-bottom: 15px; display: flex; justify-content: space-between; font-size: 12px !important; font-weight: bold !important; color: #000000 !important; }
+                    .signatures { display: flex; justify-content: space-between; margin-top: 25px; padding-top: 15px; border-top: 2px solid #1e293b !important; page-break-inside: avoid !important; }
+                    .sig-box { width: 45%; border: 1.5px dashed #1e293b !important; border-radius: 6px; padding: 12px; text-align: center; background-color: #f8fafc !important; font-size: 11px !important; font-weight: bold !important; color: #000000 !important; }
+                    .badge-shipped { color: #000000 !important; font-weight: 900 !important; }
+                    .badge-pending { color: #000000 !important; font-weight: 900 !important; }
                     @media print {
-                        body { padding: 0; line-height: 1.2; font-size: 11px; }
-                        table { font-size: 11px; margin-top: 8px; margin-bottom: 8px; }
-                        th, td { padding: 4px 6px !important; line-height: 1.2 !important; }
+                        * { color: #000000 !important; }
+                        body { padding: 0 !important; color: #000000 !important; background: #fff !important; font-size: 11px !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
+                        table { border-collapse: collapse !important; width: 100% !important; margin-top: 15px !important; margin-bottom: 15px !important; font-size: 11px !important; }
+                        th, td { border: 1px solid #1e293b !important; padding: 6px 8px !important; text-align: center !important; color: #000000 !important; font-size: 11px !important; }
+                        th { background-color: #f1f5f9 !important; font-weight: bold !important; border-bottom: 2px solid #0f172a !important; color: #000000 !important; }
                         tr { page-break-inside: avoid !important; }
-                        button { display: none; }
-                        .no-print { display: none; }
+                        .header { border-bottom: 2px solid #0f172a !important; color: #000000 !important; }
+                        .info-box { background-color: #f8fafc !important; border: 1.5px solid #1e293b !important; color: #000000 !important; }
+                        .sig-box { border: 1.5px dashed #1e293b !important; color: #000000 !important; }
+                        button, .no-print { display: none !important; }
                     }
                 </style>
             </head>
