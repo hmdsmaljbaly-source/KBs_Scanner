@@ -380,6 +380,7 @@ function toggleLeoFlag(trackingNumber, currentStatus, element) {
 
             const row = element.closest('tr');
             if (row) {
+                row.setAttribute('data-leo', newStatus ? 'active' : 'normal');
                 if (newStatus) {
                     row.classList.add('bg-amber-50/60');
                 } else {

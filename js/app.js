@@ -18,6 +18,16 @@ window.switchTab = (tabId) => {
         
         const targetSec = document.getElementById(`section-${tabId}`);
         if(targetSec) targetSec.classList.remove('hidden');
+        
+        const mainEl = document.querySelector('main');
+        if (mainEl) {
+            if (tabId === 'orders-management') {
+                mainEl.className = "flex-grow max-w-full w-full mx-auto p-4 sm:px-6";
+            } else {
+                mainEl.className = "flex-grow max-w-7xl w-full mx-auto p-4";
+            }
+        }
+
         if (tabId === 'scanner') { startScanning(); } else { stopScanning(); }
         if (tabId !== 'returns-tab' && typeof stopReturnsScanner === 'function') { stopReturnsScanner(); }
         if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -177,6 +187,10 @@ function renderOrdersManagementTable() {
             const orderIdSafe = order.orderId ? String(order.orderId).trim() : '—';
             const trackingSafe = order.trackingNumber ? String(order.trackingNumber).trim() : '';
             const statusSafe = order.status ? String(order.status) : 'Pending';
+            
+            tr.setAttribute('data-status', statusSafe === 'Shipped' ? 'Shipped' : 'Pending');
+            tr.setAttribute('data-leo', isLeoActive ? 'active' : 'normal');
+
             const notesSafe = (order.notes !== undefined && order.notes !== null) ? String(order.notes) : '';
             const scannedBySafe = order.scannedBy ? String(order.scannedBy) : '—';
             const scanTimeSafe = order.scanTime ? String(order.scanTime) : '';
@@ -270,6 +284,7 @@ function renderOrdersManagementTable() {
             `;
             tbody.appendChild(tr);
         });
+        if (typeof window.filterOrdersMgmtTable === 'function') window.filterOrdersMgmtTable();
     } catch (err) {
         console.error("Error rendering orders management table:", err);
     }
@@ -330,17 +345,40 @@ function filterTable(tableBodyId, val) {
 
 function filterOrdersMgmtTable(val) {
     try {
-        const clean = val ? val.toLowerCase().trim() : "";
+        const searchInput = document.getElementById('search-mgmt-input');
+        const query = (typeof val === 'string') ? val : (searchInput ? searchInput.value : '');
+        const clean = query ? query.toLowerCase().trim() : "";
         const isSearching = clean.length > 0;
 
+        const statusSelect = document.getElementById('filter-mgmt-status');
+        const leoSelect = document.getElementById('filter-mgmt-leo');
+        const statusFilter = statusSelect ? statusSelect.value : 'all';
+        const leoFilter = leoSelect ? leoSelect.value : 'all';
+
         document.querySelectorAll('#orders-mgmt-table-body tr').forEach(r => {
+            let matchesStatus = true;
+            if (statusFilter === 'Shipped') {
+                matchesStatus = r.getAttribute('data-status') === 'Shipped' || r.textContent.includes('تم الشحن');
+            } else if (statusFilter === 'Pending') {
+                matchesStatus = r.getAttribute('data-status') === 'Pending' || r.textContent.includes('معلق');
+            }
+
+            let matchesLeo = true;
+            if (leoFilter !== 'all') {
+                const chk = r.querySelector('input[type="checkbox"]');
+                const isLeo = chk ? chk.checked : (r.getAttribute('data-leo') === 'active');
+                if (leoFilter === 'leo_active') matchesLeo = isLeo;
+                else if (leoFilter === 'leo_normal') matchesLeo = !isLeo;
+            }
+
             let content = r.textContent.toLowerCase();
             r.querySelectorAll('input[type="text"]').forEach(inp => {
                 if (inp && inp.value) content += " " + inp.value.toLowerCase();
             });
             
             const rowMatches = isSearching ? content.includes(clean) : true;
-            r.style.display = rowMatches ? '' : 'none';
+            const finalShow = matchesStatus && matchesLeo && rowMatches;
+            r.style.display = finalShow ? '' : 'none';
 
             // ================= Search Highlighting & Auto-Expand Logic =================
             const container = r.querySelector('.prod-list-container');
@@ -454,23 +492,14 @@ function getFormattedTimestamp() {
 function interceptDevToolsGlobal(e) {
     try {
         if (!e) return true;
-        const key = e.key ? String(e.key).toUpperCase() : "";
-        const keyCode = e.keyCode || e.which;
+        const keyCode = e.keyCode || e.which || 0;
+        const key = e.key ? String(e.key) : "";
         
-        const isF12 = (key === "F12" || keyCode === 123);
-        const isF11 = (key === "F11" || keyCode === 122);
-        const isCtrlShiftI = e.ctrlKey && e.shiftKey && (key === "I" || keyCode === 73);
-        const isCtrlShiftJ = e.ctrlKey && e.shiftKey && (key === "J" || keyCode === 74);
-        const isCtrlU = e.ctrlKey && !e.shiftKey && (key === "U" || keyCode === 85);
-
-        if (isF12 || isF11 || isCtrlShiftI || isCtrlShiftJ || isCtrlU) {
-            const target = e.target || (typeof document !== 'undefined' ? document.activeElement : null);
-            const isEditable = target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
-            if (isF12 && !isEditable) {
-                e.preventDefault();
-                e.stopPropagation();
-                return false;
-            }
+        if (key === 'F12' || keyCode === 123 || 
+           (e.ctrlKey && e.shiftKey && (key === 'I' || key === 'i' || keyCode === 73)) ||
+           (e.ctrlKey && e.shiftKey && (key === 'J' || key === 'j' || keyCode === 74)) ||
+           (e.ctrlKey && (key === 'U' || key === 'u' || keyCode === 85)) ||
+           (key === 'F11' || keyCode === 122)) {
             e.preventDefault();
             e.stopPropagation();
             return false;
@@ -478,8 +507,16 @@ function interceptDevToolsGlobal(e) {
         return true;
     } catch (err) { return true; }
 }
-if (typeof window !== 'undefined') window.addEventListener('keydown', interceptDevToolsGlobal, true);
-if (typeof document !== 'undefined') document.addEventListener('keydown', interceptDevToolsGlobal, true);
+if (typeof window !== 'undefined') {
+    window.addEventListener('keydown', interceptDevToolsGlobal, true);
+    window.addEventListener('keyup', interceptDevToolsGlobal, true);
+    window.addEventListener('keypress', interceptDevToolsGlobal, true);
+}
+if (typeof document !== 'undefined') {
+    document.addEventListener('keydown', interceptDevToolsGlobal, true);
+    document.addEventListener('keyup', interceptDevToolsGlobal, true);
+    document.addEventListener('keypress', interceptDevToolsGlobal, true);
+}
 
 window.addEventListener('DOMContentLoaded', () => { initApp(); });
 
