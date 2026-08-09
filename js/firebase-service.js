@@ -342,25 +342,13 @@ function toggleLeoFlag(trackingNumber, currentStatus, element) {
         const currentBool = (currentStatus === true || currentStatus === 'true');
         const newStatus = !currentBool;
 
-        // Step 1 (Firebase): Send an atomic patch to Firebase
-        if (database) {
-            database.ref(`artifacts/${appId}/orders/${safeTracking}`).update({ isLeo: newStatus }).catch(err => {
-                console.error("Firebase update error:", err);
-            });
-        }
-
-        // Step 2 (Memory): Update local memory object
+        // Step 1: Update local memory object (Local-Only State)
         if (Array.isArray(orders)) {
             const targetOrder = orders.find(o => o && String(o.trackingNumber).trim() === safeTracking);
             if (targetOrder) targetOrder.isLeo = newStatus;
         }
 
-        // Step 3 (DOM Update Only): Modify ONLY the clicked switch/badge element's visual class directly
-        // Suppress automatic table re-render during Firebase sync to prevent table redraws
-        window.suppressTableRender = true;
-        if (window.leoSuppressTimer) clearTimeout(window.leoSuppressTimer);
-        window.leoSuppressTimer = setTimeout(() => { window.suppressTableRender = false; }, 3000);
-
+        // Step 2: DOM Update Only
         if (element) {
             element.checked = newStatus;
             element.setAttribute('onchange', `toggleLeoFlag('${safeTracking.replace(/'/g, "\\'")}', ${newStatus}, this)`);
@@ -385,7 +373,7 @@ function toggleLeoFlag(trackingNumber, currentStatus, element) {
             }
         }
 
-        // Step 4 (Toast): Show a quick notification
+        // Step 3 (Toast): Show a quick notification
         if (typeof showNotification === 'function') {
             showNotification(newStatus ? "تم تفعيل حظر LEO" : "تم إلغاء حظر LEO");
         }
