@@ -500,8 +500,11 @@ async function processBarcode(barcode) {
                 playAudioTone('LEO_BLOCKED');
                 vibrateDevice([300, 100, 300, 100, 300]);
                 triggerOverlay('overlay-leo', true);
+                if (typeof showNotification === 'function') {
+                    showNotification("⚠️ أوردر محظور (LEO Active)");
+                }
                 const logBox = document.getElementById('live-scan-log');
-                if (logBox) logBox.innerHTML = `<p class="text-amber-700 font-extrabold border-b border-slate-100 py-1">⚠️ تم حظر إسكان الأوردر (${target.orderId || '—'}) - عليه علامة LEO!</p>` + logBox.innerHTML;
+                if (logBox) logBox.innerHTML = `<p class="text-amber-700 font-extrabold border-b border-slate-100 py-1">⚠️ أوردر محظور (LEO Active) - (${target.orderId || '—'})</p>` + logBox.innerHTML;
                 return;
             }
             if (target.status === 'Shipped') { 

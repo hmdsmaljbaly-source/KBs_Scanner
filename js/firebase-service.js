@@ -339,42 +339,38 @@ function toggleLeoFlag(trackingNumber, currentStatus, element) {
         const safeTracking = String(trackingNumber).trim();
         if (!safeTracking) return;
 
-        const currentBool = Boolean(currentStatus === true || currentStatus === 'true');
+        const currentBool = (currentStatus === true || currentStatus === 'true');
         const newStatus = !currentBool;
 
-        // Step C (DO NOT RE-RENDER TABLE): Suppress automatic table re-render during Firebase sync
-        window.suppressTableRender = true;
-        if (window.leoSuppressTimer) clearTimeout(window.leoSuppressTimer);
-        window.leoSuppressTimer = setTimeout(() => { window.suppressTableRender = false; }, 2500);
-
-        // Step A: Send update strictly to Firebase
+        // Step 1 (Firebase): Send an atomic patch to Firebase
         if (database) {
             database.ref(`artifacts/${appId}/orders/${safeTracking}`).update({ isLeo: newStatus }).catch(err => {
                 console.error("Firebase update error:", err);
-                showNotification("❌ حدث خطأ أثناء الاتصال بالسحابة.");
             });
         }
 
-        // Step B: Update ONLY the local memory object
+        // Step 2 (Memory): Update local memory object
         if (Array.isArray(orders)) {
             const targetOrder = orders.find(o => o && String(o.trackingNumber).trim() === safeTracking);
             if (targetOrder) targetOrder.isLeo = newStatus;
         }
 
-        // Step D: Update ONLY the visually clicked toggle element in place directly on the target DOM row
+        // Step 3 (DOM Update Only): Modify ONLY the clicked switch/badge element's visual class directly
+        // Suppress automatic table re-render during Firebase sync to prevent table redraws
+        window.suppressTableRender = true;
+        if (window.leoSuppressTimer) clearTimeout(window.leoSuppressTimer);
+        window.leoSuppressTimer = setTimeout(() => { window.suppressTableRender = false; }, 3000);
+
         if (element) {
             element.checked = newStatus;
             element.setAttribute('onchange', `toggleLeoFlag('${safeTracking.replace(/'/g, "\\'")}', ${newStatus}, this)`);
             
             const labelEl = element.closest('label');
-            const statusSpan = labelEl ? labelEl.querySelector('.leo-status-text') : null;
-            if (statusSpan) {
-                if (newStatus) {
-                    statusSpan.textContent = 'LEO نشط';
-                    statusSpan.className = 'ms-1.5 font-bold text-[11px] leo-status-text text-amber-700';
-                } else {
-                    statusSpan.textContent = 'عادي';
-                    statusSpan.className = 'ms-1.5 font-bold text-[11px] leo-status-text text-slate-400';
+            if (labelEl) {
+                const statusSpan = labelEl.querySelector('.leo-status-text');
+                if (statusSpan) {
+                    statusSpan.textContent = newStatus ? 'LEO نشط' : 'عادي';
+                    statusSpan.className = newStatus ? 'ms-1.5 font-bold text-[11px] leo-status-text text-amber-700' : 'ms-1.5 font-bold text-[11px] leo-status-text text-slate-400';
                 }
             }
 
@@ -389,8 +385,10 @@ function toggleLeoFlag(trackingNumber, currentStatus, element) {
             }
         }
 
-        // Step E: Show brief notification toast
-        showNotification(!currentBool ? "تم تفعيل حظر LEO على الأوردر" : "تم إلغاء علامة LEO عن الأوردر");
+        // Step 4 (Toast): Show a quick notification
+        if (typeof showNotification === 'function') {
+            showNotification(newStatus ? "تم تفعيل حظر LEO" : "تم إلغاء حظر LEO");
+        }
         
     } catch (error) {
         console.error("Runtime exception in toggleLeoFlag:", error);
