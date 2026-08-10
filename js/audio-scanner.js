@@ -494,7 +494,7 @@ async function processBarcode(barcode) {
         const orderIdx = validOrders.findIndex(o => o && ((o.trackingNumber && String(o.trackingNumber).toLowerCase() === safeBarcode) || (o.orderId && String(o.orderId).toLowerCase() === safeBarcode)));
         if (orderIdx !== -1) {
             const target = validOrders[orderIdx];
-            const isLeoActive = Boolean(target && (target.isLeo === true || target.isLeo === 'true'));
+            const isLeoActive = Boolean(target && (target.isLeo === true || target.isLeo === 'true' || target.isLeo === 1));
             if (isLeoActive) {
                 stopAllAudio();
                 playAudioTone('LEO_BLOCKED');
