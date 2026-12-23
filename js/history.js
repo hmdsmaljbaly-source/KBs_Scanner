@@ -394,7 +394,7 @@ function renderHistoryTable() {
                 productsUI = `<span class="text-slate-700 font-medium break-words">${escapeHtml(rec.products)}</span>`;
             }
 
-            const notesText = rec.notes ? `<div class="mt-1 text-[11px] text-slate-500 bg-slate-50 px-2 py-0.5 rounded border border-slate-100">📝 ${escapeHtml(rec.notes)}</div>` : '';
+            const notes = String(rec.notes ?? '').trim();
             const leoBadge = rec.isLeo ? `<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-extrabold">LEO</span>` : '';
 
             const scanDetails = (rec.scannedBy || rec.scanTime)
@@ -408,10 +408,10 @@ function renderHistoryTable() {
                 <td class="p-2.5 align-top pt-3">${typeBadge}<div>${leoBadge}</div></td>
                 <td class="p-2.5 font-bold text-slate-800 align-top pt-3 whitespace-nowrap">${escapeHtml(rec.orderId || '—')}</td>
                 <td class="p-2.5 font-mono text-slate-700 align-top pt-3 whitespace-nowrap">${escapeHtml(rec.trackingNumber || '—')}</td>
-                <td class="p-2.5 font-medium text-slate-700 align-top pt-3">${escapeHtml(rec.customerName || '—')}</td>
+                <td class="p-2.5 font-medium text-slate-700 align-top pt-3"><div class="max-w-xs whitespace-pre-wrap break-words">${escapeHtml(notes || '—')}</div></td>
                 <td class="p-2.5 align-top pt-3">${statusBadge}</td>
                 <td class="p-2.5 align-top pt-3">${codDisplay}</td>
-                <td class="p-2.5 align-top">${productsUI}${notesText}</td>
+                <td class="p-2.5 align-top">${productsUI}</td>
                 <td class="p-2.5 text-center align-top pt-3">${scanDetails}</td>
                 <td class="p-2.5 text-center align-top pt-3">
                     <div class="font-mono text-[11px] font-bold text-slate-700 whitespace-nowrap">${escapeHtml(rec.archiveDate || '—')}</div>
