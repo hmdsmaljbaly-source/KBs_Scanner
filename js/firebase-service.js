@@ -125,6 +125,28 @@ function setupRealtimeSync() {
             console.error("Error during real-time returns sync:", err);
         }
     });
+
+    database.ref(`artifacts/${appId}/history`).on('value', (snapshot) => {
+        try {
+            const val = snapshot.val();
+            if (!val) {
+                historyList = [];
+            } else {
+                historyList = Object.entries(val)
+                    .map(([key, item]) => {
+                        if (!item || typeof item !== 'object') return null;
+                        return { historyId: item.historyId || key, ...item };
+                    })
+                    .filter(Boolean)
+                    .sort((a, b) => (b.archivedTimestamp || 0) - (a.archivedTimestamp || 0));
+            }
+            if (typeof renderHistoryTable === 'function') {
+                renderHistoryTable();
+            }
+        } catch (err) {
+            console.error("Error during real-time history sync:", err);
+        }
+    });
 }
 
 function onNoteInputChange(btnId) {
@@ -148,6 +170,111 @@ function saveLiveNoteManually(trackingNumber, inputId, btnId, nodeType = 'orders
     }
 }
 
+function getArchiveDateTimeInfo(dateObj = new Date()) {
+    const year = dateObj.getFullYear();
+    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    const hours = String(dateObj.getHours()).padStart(2, '0');
+    const minutes = String(dateObj.getMinutes()).padStart(2, '0');
+    const seconds = String(dateObj.getSeconds()).padStart(2, '0');
+    const archiveDate = `${year}-${month}-${day}`;
+    const archiveTime = `${hours}:${minutes}:${seconds}`;
+    return {
+        archiveDate,
+        archiveTime,
+        archivedAt: `${archiveDate} ${archiveTime}`,
+        archivedTimestamp: dateObj.getTime()
+    };
+}
+
+function parseOptionalExcelDate(rawVal) {
+    if (rawVal === undefined || rawVal === null || rawVal === '') return '';
+    if (typeof rawVal === 'number' && rawVal > 25569 && rawVal < 70000) {
+        const utcMs = Math.round((rawVal - 25569) * 86400 * 1000);
+        const d = new Date(utcMs);
+        if (!isNaN(d.getTime())) {
+            const y = d.getUTCFullYear();
+            const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+            const day = String(d.getUTCDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+    }
+    const str = String(rawVal).trim();
+    return str === 'undefined' ? '' : str;
+}
+
+function buildHistoryRecord(item, recordType, actionType, dtInfo, archiveSeq = 0) {
+    const isReturn = recordType === 'return';
+    const rawStatus = item && item.status ? String(item.status) : 'Pending';
+    let normalizedStatus = 'Pending';
+    if (isReturn) {
+        normalizedStatus = (rawStatus === 'Shipped' || rawStatus === 'Returned') ? 'Returned' : 'Pending';
+    } else {
+        normalizedStatus = rawStatus === 'Shipped' ? 'Shipped' : 'Pending';
+    }
+
+    const parsedProducts = (item && Array.isArray(item.parsedProducts))
+        ? item.parsedProducts
+        : (item && item.products && typeof parseDescriptionToProducts === 'function')
+            ? parseDescriptionToProducts(String(item.products))
+            : [];
+
+    return {
+        orderId: item && item.orderId ? String(item.orderId).trim() : '',
+        trackingNumber: item && item.trackingNumber ? String(item.trackingNumber).trim() : '',
+        customerName: item && (item.customerName || item.customer) ? String(item.customerName || item.customer).trim() : '',
+        recordType: isReturn ? 'return' : 'order',
+        status: normalizedStatus,
+        rawStatus,
+        cod: (!isReturn && item && item.cod !== undefined && item.cod !== null && item.cod !== '') ? item.cod : 'N/A',
+        products: item && item.products ? String(item.products) : 'N/A',
+        parsedProducts,
+        notes: item && item.notes ? String(item.notes) : '',
+        isLeo: Boolean(item && (item.isLeo === true || item.isLeo === 'true' || item.isLeo === 1)),
+        scannedBy: item && item.scannedBy ? String(item.scannedBy) : '',
+        scanTime: item && item.scanTime ? String(item.scanTime) : '',
+        createdAt: item && item.createdAt ? String(item.createdAt) : '',
+        archiveDate: dtInfo.archiveDate,
+        archiveTime: dtInfo.archiveTime,
+        archivedAt: dtInfo.archivedAt,
+        archivedTimestamp: dtInfo.archivedTimestamp + archiveSeq,
+        archivedBy: (typeof workerName !== 'undefined' && workerName) ? workerName : 'عامل المخزن',
+        archiveAction: actionType
+    };
+}
+
+async function archiveRecordsToHistory(ordersToArchive = [], returnsToArchive = [], actionType = 'end_of_day') {
+    const validOrders = Array.isArray(ordersToArchive) ? ordersToArchive.filter(Boolean) : [];
+    const validReturns = Array.isArray(returnsToArchive) ? returnsToArchive.filter(Boolean) : [];
+    const totalCount = validOrders.length + validReturns.length;
+    if (totalCount === 0) return 0;
+
+    const dtInfo = getArchiveDateTimeInfo(new Date());
+    const historyRef = database ? database.ref(`artifacts/${appId}/history`) : null;
+    const updates = {};
+    let seq = 0;
+
+    validOrders.forEach(order => {
+        const key = historyRef ? historyRef.push().key : `hist_${dtInfo.archivedTimestamp}_${seq}`;
+        const entry = buildHistoryRecord(order, 'order', actionType, dtInfo, seq++);
+        entry.historyId = key;
+        updates[key] = entry;
+    });
+
+    validReturns.forEach(ret => {
+        const key = historyRef ? historyRef.push().key : `hist_${dtInfo.archivedTimestamp}_${seq}`;
+        const entry = buildHistoryRecord(ret, 'return', actionType, dtInfo, seq++);
+        entry.historyId = key;
+        updates[key] = entry;
+    });
+
+    if (historyRef && Object.keys(updates).length > 0) {
+        await historyRef.update(updates);
+    }
+
+    return totalCount;
+}
+
 async function handleFileSelect(event) {
     const file = event.target.files[0]; if (!file) return;
     const reader = new FileReader();
@@ -158,8 +285,9 @@ async function handleFileSelect(event) {
             let hIdx = rows.findIndex(r => r && r.filter(c => c).length >= 2); 
             const headers = rows[hIdx] || [];
             const mapping = findColumns(headers); 
-            const { orderIdColIdx, trackingColIdx, codColIdx, productsColIdx } = mapping;
+            const { orderIdColIdx, trackingColIdx, codColIdx, productsColIdx, customerColIdx, createdDateColIdx } = mapping;
             const parsed = {};
+            const uploadTimestamp = getArchiveDateTimeInfo().archivedAt;
 
             for (let i = hIdx + 1; i < rows.length; i++) {
                 const row = rows[i];
@@ -192,7 +320,14 @@ async function handleFileSelect(event) {
                         productsClean = String(rawProd).trim();
                         parsedProds = parseDescriptionToProducts(productsClean);
                     }
-                    parsed[trackingNumber] = { orderId, trackingNumber, cod, products: productsClean, parsedProducts: parsedProds, notes: "", status: 'Pending', scanTime: null, scannedBy: null, isLeo: false };
+
+                    const rawCustomer = row['Customer Name'] || row['customer name'] || row['Consignee Name'] || row['consignee name'] || (customerColIdx !== -1 ? row[customerColIdx] : '');
+                    const customerName = (rawCustomer !== undefined && rawCustomer !== null && String(rawCustomer).trim() !== 'undefined') ? String(rawCustomer).trim() : '';
+
+                    const rawCreated = createdDateColIdx !== -1 ? row[createdDateColIdx] : (row['Created At'] || row['created at'] || '');
+                    const createdAt = parseOptionalExcelDate(rawCreated) || uploadTimestamp;
+
+                    parsed[trackingNumber] = { orderId, trackingNumber, customerName, cod, products: productsClean, parsedProducts: parsedProds, notes: "", status: 'Pending', scanTime: null, scannedBy: null, isLeo: false, createdAt };
                 }
             }
             if (database && Object.keys(parsed).length > 0) database.ref(`artifacts/${appId}/orders`).update(parsed);
@@ -211,16 +346,21 @@ async function handleReturnsFileSelect(event) {
             const data = new Uint8Array(e.target.result); const workbook = XLSX.read(data, {type: 'array'});
             const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {header: 1});
             let hIdx = rows.findIndex(r => r && r.filter(c => c).length >= 2);
-            let orderIdColIdx = rows[hIdx].findIndex(h => h && ['business reference number', 'order_id', 'order id', 'رقم الأوردر', 'رقم الاوردر', 'رقم الطلب'].includes(String(h).trim().toLowerCase()));
-            let trackingColIdx = rows[hIdx].findIndex(h => h && ['tracking_number', 'tracking number', 'waybill', 'بوليصة الشحن', 'رقم التتبع', 'تتبع'].includes(String(h).trim().toLowerCase()));
+            const headers = rows[hIdx] || [];
+            let orderIdColIdx = headers.findIndex(h => h && ['business reference number', 'order_id', 'order id', 'رقم الأوردر', 'رقم الاوردر', 'رقم الطلب'].includes(String(h).trim().toLowerCase()));
+            let trackingColIdx = headers.findIndex(h => h && ['tracking_number', 'tracking number', 'waybill', 'بوليصة الشحن', 'رقم التتبع', 'تتبع'].includes(String(h).trim().toLowerCase()));
+            let customerColIdx = headers.findIndex(h => h && ['customer name', 'customer', 'consignee name', 'consignee', 'receiver name', 'receiver', 'اسم العميل', 'العميل', 'المستلم', 'اسم المستلم'].includes(String(h).trim().toLowerCase()));
             if(orderIdColIdx === -1) orderIdColIdx = 0; if(trackingColIdx === -1) trackingColIdx = 1;
             const parsedReturns = {};
+            const uploadTimestamp = getArchiveDateTimeInfo().archivedAt;
             for (let i = hIdx + 1; i < rows.length; i++) {
                 const row = rows[i];
                 if (row && (row[orderIdColIdx] || row[0]) && (row[trackingColIdx] || row[1])) {
                     const orderId = String(row[orderIdColIdx] || row[0]).trim(); 
                     const trackingNumber = String(row[trackingColIdx] || row[1]).trim();
-                    parsedReturns[trackingNumber] = { orderId, trackingNumber, notes: "", status: 'Pending', scanTime: null, scannedBy: null };
+                    const rawCust = customerColIdx !== -1 ? row[customerColIdx] : '';
+                    const customerName = (rawCust !== undefined && rawCust !== null && String(rawCust).trim() !== 'undefined') ? String(rawCust).trim() : '';
+                    parsedReturns[trackingNumber] = { orderId, trackingNumber, customerName, notes: "", status: 'Pending', scanTime: null, scannedBy: null, createdAt: uploadTimestamp };
                 }
             }
             if (database && Object.keys(parsedReturns).length > 0) database.ref(`artifacts/${appId}/returns`).update(parsedReturns);
@@ -263,11 +403,13 @@ function findColumns(headers) {
     }
 
     let productsColIdx = headers.findIndex(h => h && ['products', 'items', 'product', 'item', 'description', 'desc', 'المنتجات', 'المنتج', 'الأصناف', 'الصنف', 'الوصف', 'وصف'].includes(String(h).trim().toLowerCase()));
+    let customerColIdx = headers.findIndex(h => h && ['customer name', 'customer', 'consignee name', 'consignee', 'receiver name', 'receiver', 'recipient', 'client name', 'اسم العميل', 'العميل', 'المستلم', 'اسم المستلم'].includes(String(h).trim().toLowerCase()));
+    let createdDateColIdx = headers.findIndex(h => h && ['created at', 'created_at', 'creation date', 'order date', 'تاريخ الإنشاء', 'تاريخ الطلب'].includes(String(h).trim().toLowerCase()));
     
     if (orderIdColIdx === -1) orderIdColIdx = 0; 
     if (trackingColIdx === -1) trackingColIdx = 1; 
     if (codColIdx === -1) codColIdx = 2;
-    return { orderIdColIdx, trackingColIdx, codColIdx, productsColIdx };
+    return { orderIdColIdx, trackingColIdx, codColIdx, productsColIdx, customerColIdx, createdDateColIdx };
 }
 
 async function addSingleManualOrder() {
@@ -275,7 +417,8 @@ async function addSingleManualOrder() {
         const oId = document.getElementById('manual-order-id').value.trim(); const tNum = document.getElementById('manual-tracking-num').value.trim();
         let codVal = document.getElementById('manual-cod').value.trim(); const notes = document.getElementById('manual-notes').value.trim(); if (!oId || !tNum) return;
         let codClean = 'N/A'; if(codVal && codVal.toLowerCase() !== 'n/a' && codVal.toLowerCase() !== 'undefined') { let p = parseFloat(codVal); if(!isNaN(p)) codClean = p; }
-        const obj = {}; obj[tNum] = { orderId: oId, trackingNumber: tNum, cod: codClean, products: "N/A", parsedProducts: [], notes, status: 'Pending', scanTime: null, scannedBy: null, isLeo: false };
+        const createdAt = getArchiveDateTimeInfo().archivedAt;
+        const obj = {}; obj[tNum] = { orderId: oId, trackingNumber: tNum, customerName: '', cod: codClean, products: "N/A", parsedProducts: [], notes, status: 'Pending', scanTime: null, scannedBy: null, isLeo: false, createdAt };
         if(database) await database.ref(`artifacts/${appId}/orders`).update(obj);
         document.getElementById('manual-order-id').value = ''; document.getElementById('manual-tracking-num').value = ''; document.getElementById('manual-cod').value = ''; document.getElementById('manual-notes').value = '';
         showNotification("تم إضافة الأوردر يدوياً!");
@@ -286,7 +429,8 @@ async function addSingleManualReturn() {
     try {
         const oId = document.getElementById('manual-return-id').value.trim(); const tNum = document.getElementById('manual-return-tracking').value.trim();
         const notes = document.getElementById('manual-return-notes').value.trim(); if (!oId || !tNum) return;
-        const obj = {}; obj[tNum] = { orderId: oId, trackingNumber: tNum, notes, status: 'Pending', scanTime: null, scannedBy: null };
+        const createdAt = getArchiveDateTimeInfo().archivedAt;
+        const obj = {}; obj[tNum] = { orderId: oId, trackingNumber: tNum, customerName: '', notes, status: 'Pending', scanTime: null, scannedBy: null, createdAt };
         if(database) await database.ref(`artifacts/${appId}/returns`).update(obj);
         document.getElementById('manual-return-id').value = ''; document.getElementById('manual-return-tracking').value = ''; document.getElementById('manual-return-notes').value = '';
         showNotification("تم إضافة المرتجع يدوياً!");
@@ -305,31 +449,92 @@ function closeClearModal() {
     if (modal) modal.classList.add('hidden');
 }
 
+let isArchiveOpRunning = false;
+
 async function confirmClearData() {
+    if (isArchiveOpRunning) return;
     try {
         if (!database || !targetClearType) return;
-        await database.ref(`artifacts/${appId}/${targetClearType}`).remove();
+        isArchiveOpRunning = true;
+        const clearTarget = targetClearType;
+        let archivedCount = 0;
+
+        if (clearTarget === 'orders') {
+            const allOrders = Array.isArray(orders) ? orders.filter(Boolean) : [];
+            if (allOrders.length > 0) {
+                archivedCount = await archiveRecordsToHistory(allOrders, [], 'reset_orders');
+            }
+        } else if (clearTarget === 'returns') {
+            const allReturns = Array.isArray(returnsList) ? returnsList.filter(Boolean) : [];
+            if (allReturns.length > 0) {
+                archivedCount = await archiveRecordsToHistory([], allReturns, 'reset_returns');
+            }
+        }
+
+        await database.ref(`artifacts/${appId}/${clearTarget}`).remove();
         closeClearModal();
-        showNotification("تم التصفير سحابياً بنجاح.");
-    } catch (e) { console.error("Error clearing data:", e); }
+        if (archivedCount > 0) {
+            showNotification(`✔️ تم أرشفة (${archivedCount}) عنصر في السجل وتصفير القائمة بنجاح.`);
+        } else {
+            showNotification("تم التصفير سحابياً بنجاح.");
+        }
+    } catch (e) {
+        console.error("Error clearing data:", e);
+        showNotification("⚠️ تعذر إتمام الأرشفة أو التصفير، لم يتم حذف البيانات.");
+    } finally {
+        isArchiveOpRunning = false;
+    }
 }
 
 async function closeDay() {
+    if (isArchiveOpRunning) return;
     try {
         if (!database) return;
-        const shippedOrders = orders.filter(o => o && o.status === 'Shipped');
-        const pendingOrders = orders.filter(o => o && o.status === 'Pending');
-        if (shippedOrders.length === 0) {
-            showNotification("لا يوجد أوردرات مشحونة اليوم لتقفيلها!");
+        isArchiveOpRunning = true;
+
+        const validOrders = Array.isArray(orders) ? orders.filter(Boolean) : [];
+        const validReturns = Array.isArray(returnsList) ? returnsList.filter(Boolean) : [];
+
+        const shippedOrders = validOrders.filter(o => o.status === 'Shipped');
+        const pendingOrders = validOrders.filter(o => o.status !== 'Shipped');
+        const receivedReturns = validReturns.filter(r => r.status === 'Shipped');
+        const pendingReturns = validReturns.filter(r => r.status !== 'Shipped');
+
+        if (shippedOrders.length === 0 && receivedReturns.length === 0) {
+            showNotification("لا يوجد أوردرات مشحونة أو مرتجعات مستلمة اليوم لتقفيلها!");
             return;
         }
-        const updates = {};
-        shippedOrders.forEach(o => {
-            if (o && o.trackingNumber) updates[o.trackingNumber] = null;
-        });
-        await database.ref(`artifacts/${appId}/orders`).update(updates);
-        showNotification(`✔️ تم تقفيل اليوم: حذف (${shippedOrders.length}) أوردر مشحون والاحتفاظ بـ (${pendingOrders.length}) معلق.`);
-    } catch (e) { console.error("Error closing day:", e); }
+
+        // Archive shipped orders and received returns into History BEFORE removing from active lists
+        await archiveRecordsToHistory(shippedOrders, receivedReturns, 'end_of_day');
+
+        if (shippedOrders.length > 0) {
+            const orderDeletes = {};
+            shippedOrders.forEach(o => {
+                if (o && o.trackingNumber) orderDeletes[o.trackingNumber] = null;
+            });
+            if (Object.keys(orderDeletes).length > 0) {
+                await database.ref(`artifacts/${appId}/orders`).update(orderDeletes);
+            }
+        }
+
+        if (receivedReturns.length > 0) {
+            const returnDeletes = {};
+            receivedReturns.forEach(r => {
+                if (r && r.trackingNumber) returnDeletes[r.trackingNumber] = null;
+            });
+            if (Object.keys(returnDeletes).length > 0) {
+                await database.ref(`artifacts/${appId}/returns`).update(returnDeletes);
+            }
+        }
+
+        showNotification(`✔️ تم تقفيل اليوم وأرشفة (${shippedOrders.length}) أوردر مشحون و(${receivedReturns.length}) مرتجع في السجل (متبقي ${pendingOrders.length} أوردر و${pendingReturns.length} مرتجع معلق).`);
+    } catch (e) {
+        console.error("Error closing day:", e);
+        showNotification("⚠️ حدث خطأ أثناء تقفيل اليوم والأرشفة، لم يتم حذف البيانات.");
+    } finally {
+        isArchiveOpRunning = false;
+    }
 }
 
 // ================= محرك تبديل علامة LEO حصراً بالتعديل اللحظي في الـ DOM (Atomic In-Place Toggle) =================

@@ -6,6 +6,7 @@ window.switchTab = (tabId) => {
         if(tabId === 'returns-tab') targetBtnId = "tab-returns";
         if(tabId === 'scanner') targetBtnId = "tab-scanner";
         if(tabId === 'reports') targetBtnId = "tab-reports";
+        if(tabId === 'history') targetBtnId = "tab-history";
 
         const btn = document.getElementById(targetBtnId); 
         if(btn) btn.className = "tab-btn px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 whitespace-nowrap transition-all duration-200 bg-white text-rose-700 shadow-sm";
@@ -15,19 +16,21 @@ window.switchTab = (tabId) => {
         const secRet = document.getElementById('section-returns-tab'); if (secRet) secRet.classList.add('hidden'); 
         const secScan = document.getElementById('section-scanner'); if (secScan) secScan.classList.add('hidden'); 
         const secRep = document.getElementById('section-reports'); if (secRep) secRep.classList.add('hidden');
+        const secHist = document.getElementById('section-history'); if (secHist) secHist.classList.add('hidden');
         
         const targetSec = document.getElementById(`section-${tabId}`);
         if(targetSec) targetSec.classList.remove('hidden');
         
         const mainEl = document.querySelector('main');
         if (mainEl) {
-            if (tabId === 'orders-management') {
+            if (tabId === 'orders-management' || tabId === 'history') {
                 mainEl.className = "flex-grow max-w-full w-full mx-auto p-4 sm:px-6";
             } else {
                 mainEl.className = "flex-grow max-w-7xl w-full mx-auto p-4";
             }
         }
 
+        if (tabId === 'history' && typeof renderHistoryTable === 'function') { renderHistoryTable(); }
         if (tabId === 'scanner') { startScanning(); } else { stopScanning(); }
         if (tabId !== 'returns-tab' && typeof stopReturnsScanner === 'function') { stopReturnsScanner(); }
         if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -469,9 +472,16 @@ function updateMissingList() {
 function showNotification(msg) {
     try {
         let el = document.getElementById('temp-notif');
-        if (!el) { el = document.createElement('div'); el.id = 'temp-notif'; el.className = 'fixed top-4 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white px-6 py-3 rounded-full text-xs font-bold shadow-2xl z-50 backdrop-blur-sm border border-white/10 flex items-center gap-2'; document.body.appendChild(el); }
+        if (!el) { el = document.createElement('div'); el.id = 'temp-notif'; el.className = 'fixed top-4 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white px-6 py-3 rounded-full text-xs font-bold shadow-2xl z-50 backdrop-blur-sm border border-white/10 flex items-center gap-2 transition-opacity duration-300'; document.body.appendChild(el); }
         el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span><span>${msg}</span>`; el.style.opacity = '1'; el.style.display = 'flex';
-        setTimeout(() => { if (el) { el.style.opacity = '0'; setTimeout(() => { if (el) el.style.display = 'none'; }, 300); } }, 3500);
+        if (window._notifFadeTimer) clearTimeout(window._notifFadeTimer);
+        if (window._notifHideTimer) clearTimeout(window._notifHideTimer);
+        window._notifFadeTimer = setTimeout(() => {
+            if (el) {
+                el.style.opacity = '0';
+                window._notifHideTimer = setTimeout(() => { if (el) el.style.display = 'none'; }, 300);
+            }
+        }, 3500);
     } catch (e) {}
 }
 

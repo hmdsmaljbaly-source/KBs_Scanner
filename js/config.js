@@ -13,6 +13,7 @@ const appId = typeof __app_id !== 'undefined' ? __app_id : 'korean-beautys-dispa
 
 let orders = [];
 let returnsList = [];
+let historyList = [];
 let workerName = "عامل المخزن";
 let typingTimer;
 let audioCtx = null;
